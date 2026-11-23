@@ -1,3 +1,13 @@
+0. Skill'ler (.claude/skills/) — ilgili işte önce bunları yükle
+- market-derle: Windows kurulum + APK (giriş noktası lib/ana.dart; imza kontrolü apk-dogrula ile).
+- market-yeni-tablo: tablo/sütun/migration kontrol listesi (5 senkron haritası, supabase_tam_sema.sql 9 bölüm).
+- market-yeni-ozellik: yeni ekran/özellik/hata düzeltme sırası (model → depo → servis → ekran → rota+yetki → test → robot).
+GENEL KURAL — SQL eşliği: her yeni tablo / sütun / index eklendiğinde AYNI işte supabase_tam_sema.sql dosyasına da
+SQL'i yazılır (tablo: 9 bölümün hepsi; sütun: bölüm 1 + bölüm 2; başlıktaki tarihli GÜNCELLEME notu). Kullanıcının
+ayrıca istemesini bekleme; kullanıcıya "Supabase SQL Editor'de şu kısmı çalıştırın" diye söyle.
+Kullanıcıyla Türkçe konuş. Türkçe içerikli dosyayı bash heredoc yerine Write aracıyla yaz.
+
+1. Komutlar
 flutter pub get
 flutter analyze           # 0 error / 0 yeni warning hedef
 flutter test              # tüm testler yeşil olmalı

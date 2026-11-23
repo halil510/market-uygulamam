@@ -15,7 +15,7 @@ extension _HizliSatisOdemeExt on _HizliSatisEkraniState {
     if (!mounted) return;
     _dialogAcik = true;
     _islemAktif = true;
-    if (_kameraAcik) { try { _scanCtrl.stop(); } catch (e) { /* ignore */ } }
+    if (_kameraAcik) _scanDurdur();
 
     final yeniToplam = await iskontoDialoguGoster(
       context,
@@ -25,7 +25,7 @@ extension _HizliSatisOdemeExt on _HizliSatisEkraniState {
 
     _dialogAcik = false;
     _islemAktif = false;
-    if (_kameraAcik && mounted) { try { _scanCtrl.start(); } catch (e) { /* ignore */ } }
+    if (_kameraAcik && mounted) _scanBaslat();
     if (yeniToplam == null || !mounted || k.miktar <= 0) return;
     // Birim fiyat 6 hane: ör. 3 adet / 100 ₺ → 33,333333 × 3 = 100.
     final yeniBirim = (yeniToplam / k.miktar * 1000000).round() / 1000000;
@@ -502,7 +502,7 @@ extension _HizliSatisOdemeExt on _HizliSatisEkraniState {
     if (_kgBirimMi(k.urun.birimAdi)) { await _kgIleEkle(k.urun); return; }
     _dialogAcik = true;
     _islemAktif = true;
-    if (_kameraAcik) { try { _scanCtrl.stop(); } catch (e) { /* ignore */ } }
+    if (_kameraAcik) _scanDurdur();
 
     final ctrl = TextEditingController(text: k.miktar.toInt().toString());
     final ok = await showDialog<bool>(
@@ -542,7 +542,7 @@ extension _HizliSatisOdemeExt on _HizliSatisEkraniState {
     // bayraklar burada kesin sıfırlanır, yoksa Ödeme/barkod sessizce kilitlenir.
     _dialogAcik = false;
     _islemAktif = false;
-    if (_kameraAcik && mounted) { try { _scanCtrl.start(); } catch (e) { /* ignore */ } }
+    if (_kameraAcik && mounted) _scanBaslat();
     if (ok != true || !mounted) return;
     final yeniMiktar = ParaUtils.sayiCoz(ctrl.text);
     if (yeniMiktar == null || yeniMiktar <= 0) {

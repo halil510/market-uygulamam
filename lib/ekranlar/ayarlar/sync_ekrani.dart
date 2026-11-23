@@ -1,6 +1,7 @@
 // lib/ekranlar/ayarlar/sync_ekrani.dart
 import '../../cekirdek/utils/hata_utils.dart';
 import '../../servisler/veritabani_dosya_servisi.dart';
+import 'dart:async' show unawaited;
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,6 +12,8 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import '../../servisler/sync_servisi.dart';
 import '../../servisler/bildirim_servisi.dart';
+import '../../servisler/barkod_servisi.dart';
+import '../../servisler/kamera_yasam_dongusu.dart';
 import '../../servisler/auth_servisi.dart';
 import '../../widgetlar/ortak/yonetici_sifre_dialogu.dart';
 import '../../tasarim_sistemi/tasarim_sistemi.dart';
@@ -23,7 +26,14 @@ class SyncEkrani extends ConsumerStatefulWidget {
   ConsumerState<SyncEkrani> createState() => _SyncEkraniState();
 }
 
-class _SyncEkraniState extends ConsumerState<SyncEkrani> {
+class _SyncEkraniState extends ConsumerState<SyncEkrani>
+    with WidgetsBindingObserver, KameraYasamDongusu<SyncEkrani> {
+  @override
+  MobileScannerController? get yasamKamerasi => _qrCtrl;
+
+  @override
+  bool get kameraCalismali => _qrTarayici;
+
   final _sync = SyncServisi();
 
   // Sunucu

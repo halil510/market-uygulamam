@@ -16,6 +16,8 @@
 // birim-çarpanı (Ölçü Birimleri) katmanı ekleniyor. Sonuç doğrudan
 // satışa değil, BekleyenSiparisDeposu üzerinden "Bekleyen Sipariş"e
 // kaydedilir.
+import 'dart:async' show unawaited;
+
 import 'package:flutter/material.dart';
 import '../../cekirdek/utils/hata_utils.dart';
 import '../../uygulama/tema/uygulama_temasi.dart';
@@ -30,6 +32,9 @@ import '../../servisler/fiyat_hesaplama_servisi.dart';
 import '../../servisler/bildirim_servisi.dart';
 import '../../servisler/auth_servisi.dart';
 import '../../servisler/aktif_sube_servisi.dart';
+import '../../servisler/barkod_servisi.dart';
+import '../../servisler/kamera_yasam_dongusu.dart';
+import '../../servisler/log_servisi.dart';
 import '../birim/birim_ekrani.dart';
 import '../satis/widgets/kamera_paneli.dart';
 
@@ -41,7 +46,15 @@ class BayiSiparisAlEkrani extends StatefulWidget {
   State<BayiSiparisAlEkrani> createState() => _BayiSiparisAlEkraniState();
 }
 
-class _BayiSiparisAlEkraniState extends State<BayiSiparisAlEkrani> {
+class _BayiSiparisAlEkraniState extends State<BayiSiparisAlEkrani>
+    with WidgetsBindingObserver, KameraYasamDongusu<BayiSiparisAlEkrani> {
+  // Uygulama arka plana geçince kamera durur, öne gelince — kamera ekranı
+  // hâlâ açıksa — yeniden başlar (KameraYasamDongusu).
+  @override
+  MobileScannerController? get yasamKamerasi => _kameraCtrl;
+  @override
+  bool get kameraCalismali => _kameraAcik;
+
   final _urunDepo = UrunDeposu();
   final _fiyatServisi = FiyatHesaplamaServisi();
   final _siparisDepo = BekleyenSiparisDeposu();
@@ -87,15 +100,31 @@ class _BayiSiparisAlEkraniState extends State<BayiSiparisAlEkrani> {
   }
 
   void _kamerayiAc() {
-    _kameraCtrl = MobileScannerController();
+    // Ortak ayar (9 market formatı, 1920×1080, otomatik başlar — önceki
+    // varsayılan MobileScannerController() ile aynı başlangıç davranışı).
+    _kameraCtrl = BarkodServisi.tarayiciOlustur();
+    _flashAcik = false; // yeni kamera oturumu fener kapalı başlar
     setState(() => _kameraAcik = true);
+  }
+
+  /// Kamera ekranını kapatır. Controller, kamera widget'ı ağaçtan
+  /// ayrıldıktan SONRA (sonraki karede) dispose edilir: önceden aynı anda
+  /// dispose ediliyordu → hâlâ takılı MobileScanner kendi kapanışında
+  /// dispose edilmiş controller'ı durdurmaya çalışıyordu.
+  void _kamerayiKapat() {
+    final ctrl = _kameraCtrl;
+    _kameraCtrl = null;
+    setState(() => _kameraAcik = false);
+    if (ctrl != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        unawaited(ctrl.dispose());
+      });
+    }
   }
 
   Future<void> _barkodOkundu(String barkod) async {
     if (!mounted) return;
-    setState(() => _kameraAcik = false);
-    _kameraCtrl?.dispose();
-    _kameraCtrl = null;
+    _kamerayiKapat();
     final urun = await _urunDepo.barkodlaGetir(barkod);
     if (!mounted) return;
     if (urun == null) {
@@ -177,14 +206,14 @@ class _BayiSiparisAlEkraniState extends State<BayiSiparisAlEkrani> {
           controller: _kameraCtrl!,
           flash: _flashAcik,
           onBarkod: _barkodOkundu,
-          onKapat: () {
-            setState(() => _kameraAcik = false);
-            _kameraCtrl?.dispose();
-            _kameraCtrl = null;
-          },
+          onKapat: _kamerayiKapat,
           onFlashToggle: () {
+            final ctrl = _kameraCtrl;
+            if (ctrl == null) return;
             setState(() => _flashAcik = !_flashAcik);
-            _kameraCtrl?.toggleTorch();
+            unawaited(ctrl.toggleTorch().catchError((Object e) {
+              LogServisi().uyari('Kamera ışığı değiştirilemedi (Bayi sipariş)', hata: e);
+            }));
           },
         ),
       );

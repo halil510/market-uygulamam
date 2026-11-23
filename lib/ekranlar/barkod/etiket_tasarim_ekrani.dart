@@ -20,6 +20,8 @@ import '../../depolar/urun_deposu.dart';
 import '../../modeller/urun_model.dart';
 import '../../servisler/yazdirma_servisi.dart';
 import '../../servisler/bildirim_servisi.dart';
+import '../../servisler/barkod_servisi.dart';
+import '../../servisler/kamera_yasam_dongusu.dart';
 import '../../servisler/etiket_ayarlari.dart';
 import '../../servisler/etiket_baski_servisi.dart';
 import '../../cekirdek/utils/para_utils.dart';
@@ -44,7 +46,20 @@ class EtiketTasarimEkrani extends StatefulWidget {
   State<EtiketTasarimEkrani> createState() => _EtiketTasarimEkraniState();
 }
 
-class _EtiketTasarimEkraniState extends State<EtiketTasarimEkrani> with SingleTickerProviderStateMixin {
+class _EtiketTasarimEkraniState extends State<EtiketTasarimEkrani>
+    with
+        SingleTickerProviderStateMixin,
+        WidgetsBindingObserver,
+        KameraYasamDongusu<EtiketTasarimEkrani> {
+  @override
+  MobileScannerController? get yasamKamerasi => _scanCtrl;
+
+  @override
+  // Kamera paneli yalnız ilk sekmede (liste) görünür: "Tasarım ve Yazıcı"
+  // sekmesindeyken MobileScanner ağaçtan çıkıp kamerayı durdurur; öne gelişte
+  // görünmeyen kamerayı yeniden BAŞLATMA.
+  bool get kameraCalismali => _kameraAcik && _tab.index == 0;
+
   final _depo = UrunDeposu();
   final _yazdirma = YazdirmaServisi();
   final _araCtrl = TextEditingController();
@@ -120,15 +135,25 @@ class _EtiketTasarimEkraniState extends State<EtiketTasarimEkrani> with SingleTi
 
   // ── Barkod okuyucu ────────────────────────────────────────────────────────
   void _kameraToggle() {
+    MobileScannerController? kapanacak;
     setState(() {
       _kameraAcik = !_kameraAcik;
       if (_kameraAcik) {
-        _scanCtrl = MobileScannerController(facing: CameraFacing.back);
+        // Ortak ayar: 9 market formatı, 1920×1080, arka kamera.
+        _scanCtrl = BarkodServisi.tarayiciOlustur();
       } else {
-        _scanCtrl?.dispose();
+        kapanacak = _scanCtrl;
         _scanCtrl = null;
       }
     });
+    // Controller, kamera widget'ı ağaçtan ayrıldıktan SONRA (sonraki karede)
+    // dispose edilir: önceden aynı anda dispose ediliyordu → hâlâ takılı
+    // MobileScanner kendi kapanışında dispose edilmiş controller'ı
+    // durdurmaya çalışıyordu.
+    final c = kapanacak;
+    if (c != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(c.dispose()));
+    }
   }
 
   Future<void> _barkodIleEkle(String barkod) async {

@@ -238,9 +238,13 @@ class _StokListeEkraniState extends ConsumerState<StokListeEkrani>
                       if (!context.mounted) return;
 
                       if (urun != null) {
-                        // Bulundu — listede göster
-                        _aramaCtrl.text = b;
-                        setState(() { _aramaYapiliyor = true; _aramaMetni = b; });
+                        // Bulundu — listede göster. Eşdeğer barkodla
+                        // bulunmuş olabilir (12 ↔ 13 hane): liste metinle
+                        // süzüldüğü için ürünün KAYITLI barkoduyla aranır.
+                        final aranacak =
+                            (urun.barkod?.isNotEmpty ?? false) ? urun.barkod! : b;
+                        _aramaCtrl.text = aranacak;
+                        setState(() { _aramaYapiliyor = true; _aramaMetni = aranacak; });
                         _yukle(reset: true);
                       } else {
                         // Bulunamadı — direkt ürün ekle

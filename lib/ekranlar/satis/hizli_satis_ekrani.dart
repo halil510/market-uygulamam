@@ -48,6 +48,7 @@ import '../../depolar/cari_deposu.dart';
 import '../../depolar/satis_deposu.dart';
 import '../../servisler/auth_servisi.dart';
 import '../../servisler/bildirim_servisi.dart';
+import '../../servisler/kamera_yasam_dongusu.dart';
 import '../../servisler/onay_merkezi_servisi.dart';
 import '../../servisler/satis_tamamlama_servisi.dart';
 import '../../servisler/faturalandirma_servisi.dart';
@@ -185,7 +186,7 @@ class _HizliSatisEkraniState extends ConsumerState<HizliSatisEkrani>
     _odakKoruTimer?.cancel();
     _barkodIslemeTimer?.cancel();
     _scannerKilitAcmaTimer?.cancel();
-    if (_kameraAcik) { try { _scanCtrl.stop(); } catch (e) { /* ignore */ } }
+    if (_kameraAcik) _scanDurdur();
     _scanCtrl.dispose();
     _player.dispose();
     _laserAnim.dispose();
@@ -198,6 +199,11 @@ class _HizliSatisEkraniState extends ConsumerState<HizliSatisEkrani>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (!mounted) return;
+    // Kamera izni henüz verilmediyse dokunma: izin diyaloğu da inactive /
+    // resumed üretir — izin sorulurken stop() çağrısı başlatmayı yarıda keser,
+    // reddedilince resumed'da start() izni yeniden sorar (diyalog döngüsü).
+    // (mobile_scanner'ın önerdiği kalıp; bkz. kamera_yasam_dongusu.dart.)
+    if (!_scanCtrl.value.hasCameraPermission) return;
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.inactive) {
       if (_kameraAcik) _scanDurdur();

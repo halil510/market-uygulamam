@@ -126,21 +126,33 @@ extension _EtiketTasarimGorunumExt on _EtiketTasarimEkraniState {
       decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), color: Colors.black),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(14),
-        child: Stack(children: [
-          MobileScanner(
-            controller: _scanCtrl,
-            onDetect: (capture) {
-              final barkod = capture.barcodes.firstOrNull?.rawValue;
-              if (barkod != null && barkod.isNotEmpty) _barkodIleEkle(barkod);
-            },
+        child: LayoutBuilder(builder: (context, c) => Stack(children: [
+          // Tarama alanı = yeşil çerçeve (aynı dikdörtgen): yalnız çerçevenin
+          // içi okunur — yan raftaki / koliye yapışık ikinci barkod okunmaz.
+          Positioned.fill(
+            child: MobileScanner(
+              controller: _scanCtrl,
+              scanWindow: Rect.fromCenter(
+                center: Offset(c.maxWidth / 2, c.maxHeight / 2),
+                width: c.maxWidth < 200 ? c.maxWidth : 200,
+                height: c.maxHeight < 100 ? c.maxHeight : 100,
+              ),
+              onDetect: (capture) {
+                // Format bazlı doğrulama + çerçeve merkezine en yakın barkod.
+                final barkod = BarkodServisi.kameraOkumasiniSec(capture);
+                if (barkod != null) _barkodIleEkle(barkod);
+              },
+            ),
           ),
           Center(
-            child: Container(
-              width: 200,
-              height: 100,
-              decoration: BoxDecoration(
-                border: Border.all(color: Colors.greenAccent, width: 2),
-                borderRadius: BorderRadius.circular(12),
+            child: IgnorePointer(
+              child: Container(
+                width: 200,
+                height: 100,
+                decoration: BoxDecoration(
+                  border: Border.all(color: Colors.greenAccent, width: 2),
+                  borderRadius: BorderRadius.circular(12),
+                ),
               ),
             ),
           ),
@@ -156,7 +168,7 @@ extension _EtiketTasarimGorunumExt on _EtiketTasarimEkraniState {
               ),
             ),
           ),
-        ]),
+        ])),
       ),
     );
   }

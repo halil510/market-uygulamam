@@ -62,6 +62,18 @@ Veriler deneme verisi olduğu sürece yıkıcı testler serbest.
 44. **Rezervasyon**: aynı masaya 19:00 varken 20:00 veya 18:30 → "Bu saat için masa dolu" uyarısı; 21:00 → kabul edilir.
 45. Telefon: masa kartına tıkla → tam sayfa detay (eski davranış).
 
+## J. Kamera ile barkod (telefon — mobile_scanner 7.5.0, 2026-11-24)
+46. Hızlı Satış → kamera: normal EAN-13 ürün okut → bip + sepete eklenir; elini çerçevede beklet → ikinci kez EKLENMEZ; çıkarıp tekrar göster → eklenir.
+47. Yan yana iki ürün, biri çerçevenin ORTASINDA → ortadaki eklenir (kenardaki değil).
+48. Koli (ITF-14, 14 hane) okut → koli barkodu kayıtlıysa bulunur; koliyi eğik / yarım göster → YANLIŞ ürün eklenmez (hiçbir şey olmaz ya da "bulunamadı").
+49. Terazi etiketi (20–29 ile başlayan) okut → doğru ürün + doğru kg.
+50. Kamera açıkken telefonu ana ekrana al, 10 sn bekle, geri dön → kamera kendiliğinden çalışır (donmuş görüntü yok). Aynısını Alım, Bayi sipariş, Etiket tasarım, QR menü ürün seçimi ve Barkod Tara penceresinde dene.
+51. Kamera izni hiç verilmemiş telefonda kamerayı aç → izin sorulur; "İzin verme" de → hata ekranı + "Ayarları Aç"; izin diyaloğu tekrar tekrar AÇILMAZ.
+52. Ödeme / indirim penceresi açıkken uygulamayı arka plana al ve geri dön → pencere kapanana kadar kamera başlamaz; kapanınca başlar.
+53. Etiket tasarım → kamera: yeşil çerçevenin DIŞINDAKİ barkod okunmaz, içindeki okunur. Kamerayı aç/kapat 5 kez hızlıca → çökme yok.
+54. iPhone varsa: ABD ürünü (UPC-A, 12 hane kayıtlı) okut → Alım, Etiket, Stok sayım ekranlarında da bulunur.
+55. Ayarlar → Senkron → QR ile bağlan: sunucu QR'ı okununca bağlanır; ürün barkodu gösterilirse hiçbir şey olmaz.
+
 ## H. Güvenlik (senin tarafında)
 34. Supabase service anahtarını yenile (sohbete yapıştırılmıştı).
 35. İşletme hesabı SQL adımlarının sonucunu kontrol et (giriş çalışıyor mu).

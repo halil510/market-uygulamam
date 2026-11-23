@@ -23,6 +23,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:permission_handler/permission_handler.dart'
     show openAppSettings;
 import '../../../tasarim_sistemi/ts_token.dart';
+import '../../../servisler/barkod_servisi.dart';
 import '../../../servisler/log_servisi.dart';
 
 class SatisKameraPaneli extends StatefulWidget {
@@ -124,14 +125,9 @@ class _SatisKameraPaneliState extends State<SatisKameraPaneli>
   void _algilandi(BarcodeCapture capture) {
     // Panel kapanırken gelen son kare setState'i dispose sonrası çağırmasın.
     if (!mounted) return;
-    String? secilen;
-    for (final b in capture.barcodes) {
-      final raw = b.rawValue?.trim();
-      if (raw != null && raw.isNotEmpty) {
-        secilen = raw;
-        break;
-      }
-    }
+    // Format bazlı doğrulama (yarım ITF okuması gibi güvenilmez okumalar
+    // atlanır) + karede birden çok barkod varsa merkeze en yakını.
+    final secilen = BarkodServisi.kameraOkumasiniSec(capture);
     if (secilen == null) return;
 
     final simdi = DateTime.now();
@@ -178,7 +174,7 @@ class _SatisKameraPaneliState extends State<SatisKameraPaneli>
     try {
       await widget.controller.start();
     } catch (e) {
-      LogServisi().uyari('Kamera yeniden başlatılamadı', hata: e);
+      LogServisi().uyari('Kamera yeniden başlatılamadı (satış paneli)', hata: e);
     }
   }
 

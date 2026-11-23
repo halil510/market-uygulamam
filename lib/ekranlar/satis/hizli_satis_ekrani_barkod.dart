@@ -33,11 +33,11 @@ extension _HizliSatisBarkodExt on _HizliSatisEkraniState {
   // exception" olarak) düşüyordu. Hata kullanıcıya zaten kamera panelinin
   // hata ekranından gösterilir.
   void _scanBaslat() {
-    unawaited(_scanCtrl.start().then<void>((_) {}, onError: (_) {}));
+    unawaited(kameraBaslat(_scanCtrl, yer: 'hızlı satış'));
   }
 
   void _scanDurdur() {
-    unawaited(_scanCtrl.stop().then<void>((_) {}, onError: (_) {}));
+    unawaited(kameraDurdur(_scanCtrl, yer: 'hızlı satış'));
   }
 
   // ── Barkod Kontrol ───────────────────────────────────────────────────────────
@@ -555,15 +555,14 @@ extension _HizliSatisBarkodExt on _HizliSatisEkraniState {
   /// (EAN-13 kökü) hali de denenir.
   Future<UrunModel?> _urunBarkodlaBul(String barkod,
       {bool gtin14Kok = false}) async {
-    final kodlar = BarkodServisi.aramaKodlari(barkod);
-    if (gtin14Kok &&
-        barkod.length == 14 &&
-        !kodlar.contains(barkod.substring(1))) {
-      kodlar.add(barkod.substring(1));
-    }
-    for (final kod in kodlar) {
-      final urun = await _urunDepo.barkodlaGetir(kod);
-      if (urun != null) return urun;
+    // barkodlaGetir eşdeğerleri (UPC-A ↔ EAN-13, 0 ile başlayan GTIN-14)
+    // artık KENDİSİ dener — burada tekrar açmak sorgu sayısını katlıyordu.
+    final urun = await _urunDepo.barkodlaGetir(barkod);
+    if (urun != null) return urun;
+    // GS1 AI(01) GTIN-14'ünün göstergesi 0 değilse (ör. 1 = koli) eşdeğer
+    // üretilmez; GS1 yolu yine de EAN-13 kökünü dener (önceki davranış).
+    if (gtin14Kok && barkod.length == 14 && !barkod.startsWith('0')) {
+      return _urunDepo.barkodlaGetir(barkod.substring(1));
     }
     return null;
   }
@@ -784,11 +783,11 @@ extension _HizliSatisBarkodExt on _HizliSatisEkraniState {
   // ── Kamera Toggle ────────────────────────────────────────────────────────────
   void _kameraToggle() {
     final yeni = !_kameraAcik;
-    if (yeni) {
-      if (!_islemAktif && !_dialogAcik) _scanBaslat();
-    } else {
-      _scanDurdur();
-    }
+    // Açılışta start() ÇAĞRILMAZ: panel içindeki MobileScanner yerleşince
+    // controller'ı kendisi başlatır (autoStart). Önceden ikisi birden
+    // çağırıyordu → ikinci start() "controllerInitializing" hatası atıyordu
+    // (biri yakalanmadan). Kapanışta durdurmak güvenli (çalışmıyorsa no-op).
+    if (!yeni) _scanDurdur();
     setState(() => _kameraAcik = yeni);
   }
 

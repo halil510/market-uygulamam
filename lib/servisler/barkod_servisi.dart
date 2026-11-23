@@ -23,6 +23,7 @@
 //    olarak sınıflanır. UPC-A ↔ EAN-13 eşleşmesi için aramaKodlari()
 //    eklendi (iOS UPC-A'yı başına 0 ekleyip 13 hane döndürür, Android 12
 //    hane döndürür; ürün veritabanında hangisi kayıtlıysa bulunur).
+import '../cekirdek/utils/barkod_esdeger.dart';
 import '../cekirdek/utils/denetleyici_birak.dart';
 import 'dart:async' show Timer;
 import 'dart:io' show Platform;
@@ -31,6 +32,7 @@ import 'package:flutter/foundation.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:vibration/vibration.dart';
+import 'kamera_yasam_dongusu.dart';
 import 'log_servisi.dart';
 import 'package:permission_handler/permission_handler.dart'
     show openAppSettings;
@@ -76,26 +78,163 @@ class BarkodServisi {
     BarcodeFormat.upcE,
     BarcodeFormat.code128,
     BarcodeFormat.code39,
-    BarcodeFormat.itf,
+    BarcodeFormat.itf14, // ITF ailesi (Android motoru uzunluk ayırmaz → doğrulama 14 hane)
     BarcodeFormat.qrCode,
     BarcodeFormat.dataMatrix,
   ];
 
+  /// Yalnız QR okuyan ekranlar (cihaz eşleştirme / senkron QR'ı) için.
+  static const List<BarcodeFormat> qrFormatlari = [BarcodeFormat.qrCode];
+
   /// Tüm kamera ekranlarının kullandığı controller fabrikası.
   /// noDuplicates KULLANILMAZ: kasiyer aynı ürünü art arda okutabilmeli;
   /// çift okuma koruması arayüz katmanında (SatisKameraPaneli) yapılır.
-  static MobileScannerController tarayiciOlustur({bool autoStart = true}) {
+  ///
+  /// [formats]: varsayılan 9 market formatı; QR ekranları [qrFormatlari].
+  /// [otomatikIsik]: loş ortamda fener kendiliğinden yanar, aydınlıkta söner
+  /// (mobile_scanner 7.5.0 `autoTorch`; Android'de ışık sensörü gerekir).
+  /// Varsayılan KAPALI: fener parlak ambalajda yansıma yapıp okumayı
+  /// zorlaştırabilir. Kullanıcı ışık düğmesine basınca otomatik mod o kamera
+  /// oturumu boyunca kapanır.
+  static MobileScannerController tarayiciOlustur({
+    bool autoStart = true,
+    List<BarcodeFormat> formats = marketFormatlari,
+    bool otomatikIsik = false,
+  }) {
     return MobileScannerController(
       facing: CameraFacing.back,
-      formats: marketFormatlari,
+      formats: formats,
       // 1920×1080 — küçük barkodlar da net okunur
       cameraResolution: const Size(1920, 1080),
       detectionSpeed: DetectionSpeed.normal,
-      // 7.4.2'de 'detectionTimeoutMs' (int)
       detectionTimeoutMs: 200,
       autoStart: autoStart,
       torchEnabled: false,
+      autoTorch: otomatikIsik,
     );
+  }
+
+  // ── Kamera okumasının doğrulanması ────────────────────────────────────
+
+  /// Kameranın bu formatta okuduğu [deger] sepete / forma güvenle
+  /// verilebilir mi?
+  ///
+  /// NEDEN: ITF (Interleaved 2 of 5) kontrol hanesi zorunlu olmayan bir
+  /// semboloji; kamera bir EAN-13'ün ya da koli barkodunun bir PARÇASINI
+  /// kısa bir ITF sanabiliyor (ör. "123456"). Bu parça kısa bir ürün koduna
+  /// (PLU / terazi kodu) denk gelirse sepete YANLIŞ ürün girer. Bu yüzden
+  /// ITF yalnız 14 hane + doğru kontrol hanesiyle (ITF-14 / GTIN-14) kabul
+  /// edilir. EAN / UPC kontrol haneleri de (motor zaten doğrulasa da) ikinci
+  /// kez denetlenir. Code 128'in sağlama toplamı zorunludur; Code 39'da
+  /// başlangıç/bitiş işaretleri parça okumayı engeller (uygulama Code 39
+  /// etiket basabildiği için okunabilmeli); QR / DataMatrix kendi hata
+  /// düzeltmesini taşır → bunlar boş değilse kabul edilir.
+  static bool kameraOkumasiGuvenilir(BarcodeFormat format, String deger) {
+    final b = normalizeEt(deger);
+    if (b.isEmpty) return false;
+    switch (format) {
+      case BarcodeFormat.ean13:
+        return ean13Gecerli(b);
+      case BarcodeFormat.ean8:
+        return ean8Gecerli(b);
+      case BarcodeFormat.upcA:
+        // Android 12 hane, iOS başına 0 ekleyip 13 hane döndürür.
+        return b.length == 13 ? ean13Gecerli(b) : upcAGecerli(b);
+      case BarcodeFormat.upcE:
+        // Bazı platformlar UPC-E'yi açılmış UPC-A (12) / EAN-13 (13) olarak
+        // döndürür → onlar da kontrol hanesiyle kabul edilir.
+        if (RegExp(r'^\d{12}$').hasMatch(b)) return upcAGecerli(b);
+        if (RegExp(r'^\d{13}$').hasMatch(b)) return ean13Gecerli(b);
+        // Kontrol haneli 8 haneli biçim tam doğrulanır; 6/7 haneli (kontrol
+        // hanesiz) gösterimde motorun kendi doğrulamasına güvenilir.
+        if (!RegExp(r'^\d{6,8}$').hasMatch(b)) return false;
+        return b.length == 8 ? upcEGecerli(b) : true;
+      case BarcodeFormat.itf14:
+      case BarcodeFormat.itf2of5:
+      case BarcodeFormat.itf2of5WithChecksum:
+        // ML Kit ITF sonucunu uzunluğa bakmadan itf14 (128) diye döndürür.
+        return itf14Gecerli(b);
+      default:
+        return true;
+    }
+  }
+
+  /// UPC-E (8 hane: sayı sistemi + 6 hane + kontrol) → UPC-A'ya açılıp
+  /// kontrol hanesi doğrulanır. Sayı sistemi yalnız 0 veya 1 olabilir.
+  static bool upcEGecerli(String barkod) {
+    final a = upcEyiUpcAyaAc(barkod);
+    return a != null && upcAGecerli(a);
+  }
+
+  /// UPC-E (8 hane) → UPC-A (12 hane). Geçersiz girişte null.
+  /// Kural (GS1): gövdenin son hanesine göre üretici/ürün bölümü açılır.
+  static String? upcEyiUpcAyaAc(String barkod) {
+    if (!RegExp(r'^[01]\d{7}$').hasMatch(barkod)) return null;
+    final ns = barkod[0];
+    final d = barkod.substring(1, 7); // d[0]..d[5]
+    final kontrol = barkod[7];
+    final son = d[5];
+    final String uretici;
+    final String urun;
+    switch (son) {
+      case '0':
+      case '1':
+      case '2':
+        uretici = '${d[0]}${d[1]}${son}00';
+        urun = '00${d[2]}${d[3]}${d[4]}';
+      case '3':
+        uretici = '${d[0]}${d[1]}${d[2]}00';
+        urun = '000${d[3]}${d[4]}';
+      case '4':
+        uretici = '${d[0]}${d[1]}${d[2]}${d[3]}0';
+        urun = '0000${d[4]}';
+      default:
+        uretici = d.substring(0, 5);
+        urun = '0000$son';
+    }
+    return '$ns$uretici$urun$kontrol';
+  }
+
+  /// Bir kamera karesindeki barkodlardan GÜVENİLİR olanı seçer; yoksa null.
+  ///
+  /// Karede birden çok barkod varsa (ör. yan yana iki ürün, ürün + koli)
+  /// listedeki ilki değil, görüntü MERKEZİNE en yakın olan seçilir —
+  /// kasiyerin çerçeveye ortaladığı ürün. Köşe bilgisi yoksa sıra korunur.
+  /// Dönen değer [normalizeEt] ile temizlenmiştir.
+  static String? kameraOkumasiniSec(BarcodeCapture capture) {
+    final adaylar = <({String deger, double uzaklik, int sira})>[];
+    final merkez = capture.size.isEmpty
+        ? null
+        : Offset(capture.size.width / 2, capture.size.height / 2);
+    var sira = 0;
+    for (final b in capture.barcodes) {
+      sira++;
+      final ham = b.rawValue;
+      if (ham == null) continue;
+      if (!kameraOkumasiGuvenilir(b.format, ham)) {
+        if (kDebugMode) {
+          debugPrint('[KAMERA] güvenilmez okuma atlandı: ${b.format.name} "$ham"');
+        }
+        continue;
+      }
+      var uzaklik = double.infinity;
+      if (merkez != null && b.corners.isNotEmpty) {
+        var x = 0.0, y = 0.0;
+        for (final k in b.corners) {
+          x += k.dx;
+          y += k.dy;
+        }
+        final orta = Offset(x / b.corners.length, y / b.corners.length);
+        uzaklik = (orta - merkez).distance;
+      }
+      adaylar.add((deger: normalizeEt(ham), uzaklik: uzaklik, sira: sira));
+    }
+    if (adaylar.isEmpty) return null;
+    adaylar.sort((a, b) {
+      final c = a.uzaklik.compareTo(b.uzaklik);
+      return c != 0 ? c : a.sira.compareTo(b.sira);
+    });
+    return adaylar.first.deger;
   }
 
   // ── Ses & Titreşim ────────────────────────────────────────────────────
@@ -257,34 +396,14 @@ class BarkodServisi {
 
   /// Okuyucudan/kameradan gelen ham değerin başındaki/sonundaki boşluk ve
   /// kontrol karakterlerini (CR, LF, TAB, GS…) temizler.
-  static String normalizeEt(String ham) {
-    return ham
-        .replaceAll(RegExp(r'^[\u0000- \u007F]+'), '')
-        .replaceAll(RegExp(r'[\u0000- \u007F]+$'), '');
-  }
+  /// Tek kaynak: cekirdek/utils/barkod_esdeger.dart (depolar da kullanır).
+  static String normalizeEt(String ham) => barkodNormalize(ham);
 
-  /// Ürün veritabanında denenecek eşdeğer kodlar (ilki okunan değerdir).
-  ///  • 12 hane (UPC-A)            → '0' + kod
-  ///  • 13 hane ve 0 ile başlıyor → baştaki 0 atılmış hali (UPC-A)
-  ///  • 14 hane ve 0 ile başlıyor → GTIN-14'ün EAN-13 karşılığı
-  /// iOS UPC-A'yı 13 hane, Android 12 hane döndürür; depoda hangisi
-  /// kayıtlıysa bulunsun diye hepsi denenmelidir.
-  static List<String> aramaKodlari(String barkod) {
-    final b = normalizeEt(barkod);
-    final sonuc = <String>[];
-    void ekle(String s) {
-      if (s.isNotEmpty && !sonuc.contains(s)) sonuc.add(s);
-    }
-
-    ekle(b);
-    if (RegExp(r'^\d+$').hasMatch(b)) {
-      if (b.length == 12) ekle('0$b');
-      if ((b.length == 13 || b.length == 14) && b.startsWith('0')) {
-        ekle(b.substring(1));
-      }
-    }
-    return sonuc;
-  }
+  /// Ürün veritabanında denenecek eşdeğer kodlar (ilki okunan değerdir):
+  /// UPC-A (12) ↔ EAN-13 (başına 0), GTIN-14 (0 ile) → EAN-13.
+  /// Tek kaynak: cekirdek/utils/barkod_esdeger.dart. UrunDeposu.barkodlaGetir
+  /// bu eşdeğerleri artık KENDİSİ dener (tüm ekranlar için).
+  static List<String> aramaKodlari(String barkod) => barkodAramaKodlari(barkod);
 
   // ── GS1-TR Barkod Türü Tespiti ────────────────────────────────────────
 
@@ -554,7 +673,16 @@ class BarkodTaramaDialog extends StatefulWidget {
   State<BarkodTaramaDialog> createState() => _BarkodTaramaDialogState();
 }
 
-class _BarkodTaramaDialogState extends State<BarkodTaramaDialog> {
+class _BarkodTaramaDialogState extends State<BarkodTaramaDialog>
+    with WidgetsBindingObserver, KameraYasamDongusu<BarkodTaramaDialog> {
+  // Uygulama arka plana geçince kamera durur, öne gelince — tarama bitmediyse —
+  // yeniden başlar (controller dışarıdan verildiği için MobileScanner bunu
+  // kendisi yapmaz; bkz. kamera_yasam_dongusu.dart).
+  @override
+  MobileScannerController? get yasamKamerasi => _ctrl;
+  @override
+  bool get kameraCalismali => !_taramaTamamlandi && !_kameraHatasi;
+
   MobileScannerController? _ctrl;
   bool _taramaTamamlandi = false;
   bool _kameraHatasi = false;
@@ -597,13 +725,10 @@ class _BarkodTaramaDialogState extends State<BarkodTaramaDialog> {
   }
 
   void _algilandi(BarcodeCapture capture) {
-    for (final b in capture.barcodes) {
-      final raw = b.rawValue;
-      if (raw != null && raw.trim().isNotEmpty) {
-        _barkodBulundu(raw);
-        return;
-      }
-    }
+    // Format bazlı doğrulama + merkeze en yakın barkod (yarım ITF okuması
+    // gibi güvenilmez okumalar atlanır — bkz. kameraOkumasiniSec).
+    final secilen = BarkodServisi.kameraOkumasiniSec(capture);
+    if (secilen != null) _barkodBulundu(secilen);
   }
 
   Future<void> _zoomAyarla(double yeni) async {

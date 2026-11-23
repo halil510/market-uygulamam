@@ -1,7 +1,7 @@
 name: market_plus
 description: Profesyonel Market Yönetim Sistemi
 publish_to: 'none'
-version: 2.3.2+5
+version: 2.3.3+6
 
 environment:
   sdk: ^3.13.0
@@ -32,7 +32,7 @@ dependencies:
   local_auth: ^3.0.2
 
   # ── BARKOD / KAMERA ────────────────────────────────────────────────────────
-  mobile_scanner: ^7.4.2
+  mobile_scanner: ^7.5.0
   speech_to_text: ^7.0.0
   xml: ^6.5.0
   qr_flutter: ^4.1.0

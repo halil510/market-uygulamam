@@ -14,10 +14,10 @@ extension _AlimGorunum on _AlimEkraniState {
         MobileScanner(
           controller: _scanCtrl,
           onDetect: (capture) {
-            final barcode = capture.barcodes.firstOrNull;
-            if (barcode?.rawValue != null) {
-              _barkodOkutInline(barcode!.rawValue!);
-            }
+            // Format bazlı doğrulama + merkeze en yakın barkod
+            // (yarım ITF okuması gibi güvenilmez okumalar atlanır).
+            final barkod = BarkodServisi.kameraOkumasiniSec(capture);
+            if (barkod != null) _barkodOkutInline(barkod);
           },
         ),
         Positioned(

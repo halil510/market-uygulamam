@@ -18,6 +18,7 @@ import '../../modeller/cari_model.dart';
 import '../../modeller/banka_hesap_model.dart';
 import '../../servisler/bildirim_servisi.dart';
 import '../../servisler/barkod_servisi.dart';
+import '../../servisler/kamera_yasam_dongusu.dart';
 import '../../servisler/alim_islem_servisi.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import '../../uygulama/tema/uygulama_temasi.dart';
@@ -73,7 +74,15 @@ class AlimEkrani extends ConsumerStatefulWidget {
   ConsumerState<AlimEkrani> createState() => _AlimEkraniState();
 }
 
-class _AlimEkraniState extends ConsumerState<AlimEkrani> {
+class _AlimEkraniState extends ConsumerState<AlimEkrani>
+    with WidgetsBindingObserver, KameraYasamDongusu<AlimEkrani> {
+  // Uygulama arka plana geçince kamera durur, öne gelince — panel açıksa —
+  // yeniden başlar (KameraYasamDongusu).
+  @override
+  MobileScannerController? get yasamKamerasi => _scanCtrl;
+  @override
+  bool get kameraCalismali => _kameraAcik;
+
   final _urunDepo  = UrunDeposu();
   final _barkodSrv = BarkodServisi();
 
@@ -110,7 +119,11 @@ class _AlimEkraniState extends ConsumerState<AlimEkrani> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       // AlimNotifier hazır
     });
-    _scanCtrl = MobileScannerController(detectionSpeed: DetectionSpeed.normal);
+    // Ortak ayar (9 market formatı, 1920×1080). autoStart: true → kamera,
+    // panel açılıp MobileScanner yerleşince başlar, panel kapanınca widget
+    // kendisi durdurur (önceden ayrıca start() da çağrılıyordu → ikinci
+    // start "controllerInitializing" hatası atıyordu).
+    _scanCtrl = BarkodServisi.tarayiciOlustur();
   }
 
   @override
@@ -119,7 +132,7 @@ class _AlimEkraniState extends ConsumerState<AlimEkrani> {
       k.dispose();
     }
     _aramaDebounce?.cancel();
-    if (_kameraAcik) _scanCtrl.stop();
+    // dispose() kamerayı da serbest bırakır (mobile_scanner 7.4.4+).
     _scanCtrl.dispose();
     _araCtrl.dispose();
     super.dispose();
@@ -152,7 +165,9 @@ class _AlimEkraniState extends ConsumerState<AlimEkrani> {
 
   void _kameraToggle() {
     final yeni = !_kameraAcik;
-    if (yeni) { _scanCtrl.start(); } else { _scanCtrl.stop(); }
+    // Açılışta başlatmayı panel içindeki MobileScanner yapar (autoStart);
+    // kapanışta durdurma güvenli sarmalla (hata kayda yazılır).
+    if (!yeni) unawaited(kameraDurdur(_scanCtrl, yer: 'Alım'));
     if (mounted) { _kameraAcik = yeni; setState(() {}); }
   }
 
@@ -245,7 +260,11 @@ class _AlimEkraniState extends ConsumerState<AlimEkrani> {
   }
 
   Future<void> _barkodOku() async {
-    try {  
+    // Satır içi kamera paneli açıksa önce kapat: "Barkod Tara" penceresi AYRI
+    // bir kamera açar; ikisi aynı anda çalışırsa platform kamerası tek olduğu
+    // için pencere hata verebilir ve okumalar alttaki panele de düşebilir.
+    if (_kameraAcik) _kameraToggle();
+    try {
       final barkod = await _barkodSrv.barkodTara(context);
       if (barkod == null || !mounted) return;
       await _barkodIsleme(barkod);

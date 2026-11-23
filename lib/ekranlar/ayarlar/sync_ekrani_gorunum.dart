@@ -7,14 +7,19 @@ part of 'sync_ekrani.dart';
 extension _SyncGorunum on _SyncEkraniState {
   // ── QR Tarayıcı ─────────────────────────────────────────────────────────
   Widget _qrTarayiciEkrani() {
-    _qrCtrl ??= MobileScannerController();
+    // QR yalnız sunucu adresi taşır (http://…) → yalnız QR formatı taranır.
+    _qrCtrl ??= BarkodServisi.tarayiciOlustur(formats: BarkodServisi.qrFormatlari);
     return Stack(children: [
       MobileScanner(
         controller: _qrCtrl,
         onDetect: (capture) {
-          final val = capture.barcodes.firstOrNull?.rawValue;
+          // Tarayıcı kapandıktan sonra gelen kareler ikinci bir bağlantı
+          // başlatmasın (stop() asenkron; _qrBaglan _qrTarayici'yi hemen kapatır).
+          if (!_qrTarayici) return;
+          final val = BarkodServisi.kameraOkumasiniSec(capture);
           if (val != null && val.startsWith('http')) {
-            _qrCtrl?.stop();
+            final ctrl = _qrCtrl;
+            if (ctrl != null) unawaited(kameraDurdur(ctrl, yer: 'senkron QR okundu'));
             _qrBaglan(val);
           }
         },

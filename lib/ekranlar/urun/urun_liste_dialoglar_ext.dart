@@ -275,9 +275,13 @@ extension _UrunListeDialoglarExt on _UrunListeEkraniState {
       if (!mounted) return;
 
       if (urun != null) {
-        // Bulundu — listede göster
-        _araCtrl.text = barkod;
-        ref.read(urunFiltresiProvider.notifier).aramaGuncelle(barkod);
+        // Bulundu — listede göster. Eşdeğer barkodla bulunmuş olabilir
+        // (iOS 13 haneli okuma ↔ 12 haneli kayıt): liste metin aramasıyla
+        // süzüldüğü için ürünün KAYITLI barkoduyla aranır, yoksa liste boş kalır.
+        final aranacak =
+            (urun.barkod?.isNotEmpty ?? false) ? urun.barkod! : barkod;
+        _araCtrl.text = aranacak;
+        ref.read(urunFiltresiProvider.notifier).aramaGuncelle(aranacak);
       } else {
         // Bulunamadı — direkt ürün ekle ekranına git
         final ok = await context.push<bool>(

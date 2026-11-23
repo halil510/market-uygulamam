@@ -73,7 +73,27 @@ extension UrunDeposuPluSorgu on UrunDeposu {
     return rows.isEmpty ? null : UrunModel.fromMap(rows.first);
   }
 
+  /// Aktif ürünü barkodla bulur: önce okunan değerin KENDİSİ (barkod, sonra
+  /// barkodlar), bulunamazsa EŞDEĞER kodları (UPC-A 12 hane ↔ EAN-13 başına
+  /// 0; 0 ile başlayan GTIN-14 → EAN-13 — bkz. barkodAramaKodlari).
+  ///
+  /// NEDEN: iOS kamerası UPC-A'yı 13 hane, Android 12 hane döndürür; tedarikçi
+  /// listesinde de ikisi karışık gelir. Önceden yalnız Hızlı Satış eşdeğerleri
+  /// deniyordu; Alım, Bayi sipariş, Etiket, QR menü, Stok sayım, İade… aynı
+  /// ürünü "bulunamadı" diyebiliyordu. Tam eşleşme her zaman ÖNCE denendiği
+  /// için var olan davranış değişmez; yalnız önceden bulunamayanlar bulunur.
   Future<UrunModel?> barkodlaGetir(String barkod) async {
+    final tam = await _barkodlaGetirTek(barkod);
+    if (tam != null) return tam;
+    for (final kod in barkodAramaKodlari(barkod)) {
+      if (kod == barkod) continue; // zaten denendi
+      final urun = await _barkodlaGetirTek(kod);
+      if (urun != null) return urun;
+    }
+    return null;
+  }
+
+  Future<UrunModel?> _barkodlaGetirTek(String barkod) async {
     final db = await _d;
     // 1. Tam barkod eşleşmesi
     var rows = await db.query(

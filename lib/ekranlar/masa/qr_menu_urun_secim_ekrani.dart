@@ -17,6 +17,7 @@
 //      TAM eşleşirse ürün doğrudan eklenir
 //   5. Listedeki her ürünün yanında bir "kaldır" ikonu var — dokununca
 //      ANINDA listeden ve veritabanından kaldırılır
+import 'dart:async' show unawaited;
 import 'dart:io';
 import 'package:flutter/material.dart';
 import '../../cekirdek/utils/hata_utils.dart';
@@ -26,6 +27,9 @@ import '../../modeller/urun_model.dart';
 import '../../uygulama/tema/uygulama_temasi.dart';
 import '../../tasarim_sistemi/tasarim_sistemi.dart';
 import '../../servisler/bildirim_servisi.dart';
+import '../../servisler/barkod_servisi.dart';
+import '../../servisler/kamera_yasam_dongusu.dart';
+import '../../servisler/log_servisi.dart';
 import '../satis/widgets/kamera_paneli.dart';
 import '../../cekirdek/utils/para_utils.dart';
 
@@ -36,7 +40,14 @@ class QrMenuUrunSecimEkrani extends StatefulWidget {
   State<QrMenuUrunSecimEkrani> createState() => _QrMenuUrunSecimEkraniState();
 }
 
-class _QrMenuUrunSecimEkraniState extends State<QrMenuUrunSecimEkrani> {
+class _QrMenuUrunSecimEkraniState extends State<QrMenuUrunSecimEkrani>
+    with WidgetsBindingObserver, KameraYasamDongusu<QrMenuUrunSecimEkrani> {
+  @override
+  MobileScannerController? get yasamKamerasi => _kameraCtrl;
+
+  @override
+  bool get kameraCalismali => _kameraAcik;
+
   // Kullanıcı isteği: "ürünlerin resmi kartda gözüksün." Önce cihazın
   // kendi dosyasını (hızlı, internetsiz) dener; yoksa bulut adresini
   // (resimUrl) yükler; o da yoksa nötr bir ikon gösterir.
@@ -188,15 +199,29 @@ class _QrMenuUrunSecimEkraniState extends State<QrMenuUrunSecimEkrani> {
   }
 
   void _kamerayiAc() {
-    _kameraCtrl = MobileScannerController();
+    // Ortak ayar: 9 market formatı, 1920×1080 (önceden varsayılan ayar →
+    // tüm formatlar, düşük çözünürlük).
+    _kameraCtrl = BarkodServisi.tarayiciOlustur();
+    _flashAcik = false; // yeni kamera oturumu fener kapalı başlar
     setState(() => _kameraAcik = true);
+  }
+
+  /// Kamera ekranını kapatır. Controller, kamera widget'ı ağaçtan
+  /// ayrıldıktan SONRA (sonraki karede) dispose edilir: önceden aynı anda
+  /// dispose ediliyordu → hâlâ takılı MobileScanner kendi kapanışında
+  /// dispose edilmiş controller'ı durdurmaya çalışıyordu.
+  void _kamerayiKapat() {
+    final ctrl = _kameraCtrl;
+    _kameraCtrl = null;
+    setState(() => _kameraAcik = false);
+    if (ctrl != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(ctrl.dispose()));
+    }
   }
 
   Future<void> _barkodOkundu(String barkod) async {
     if (!mounted) return;
-    setState(() => _kameraAcik = false);
-    _kameraCtrl?.dispose();
-    _kameraCtrl = null;
+    _kamerayiKapat();
     final urun = await _depo.barkodlaGetir(barkod);
     if (!mounted) return;
     if (urun == null) {
@@ -222,14 +247,16 @@ class _QrMenuUrunSecimEkraniState extends State<QrMenuUrunSecimEkrani> {
           controller: _kameraCtrl!,
           flash: _flashAcik,
           onBarkod: _barkodOkundu,
-          onKapat: () {
-            setState(() => _kameraAcik = false);
-            _kameraCtrl?.dispose();
-            _kameraCtrl = null;
-          },
+          onKapat: _kamerayiKapat,
           onFlashToggle: () {
             setState(() => _flashAcik = !_flashAcik);
-            _kameraCtrl?.toggleTorch();
+            final ctrl = _kameraCtrl;
+            if (ctrl != null) {
+              // toggleTorch Future'dır: hatası (fener yok vb.) kayda yazılır.
+              unawaited(ctrl.toggleTorch().then<void>((_) {},
+                  onError: (Object e) =>
+                      LogServisi().uyari('Kamera ışığı değiştirilemedi (QR menü)', hata: e)));
+            }
           },
         ),
       );

@@ -578,21 +578,33 @@ class BarkodServisi {
 
   // ── Barkod tarama dialog ──────────────────────────────────────────────
 
+  /// Tarama penceresi şu an açık mı? Düğmeye hızlı çift dokunuşta ikinci
+  /// pencere açılmasın: iki pencere = aynı kamerayı isteyen iki controller
+  /// (ikincisi hata verir, okuma hangisine düşeceği belirsiz). Tüm ekranlar
+  /// bu tek kapıdan geçtiği için koruma her yerde geçerli.
+  static bool _taramaAcik = false;
+
   Future<String?> barkodTara(BuildContext context) async {
-    // Windows: kamera yok — USB okuyucu klavye gibi yazar; metin kutusu açılır.
-    // Kamera penceresindeki bip burada devrede olmadığı için okutma sonucu
-    // dönünce bip BURADA çalınır (önceden bu yolda hiç ses yoktu).
-    if (Platform.isWindows) {
-      final sonuc = await _masaustuBarkodSor(context);
-      if (sonuc != null && sonuc.trim().isNotEmpty) barkodOkundu();
-      return sonuc;
+    if (_taramaAcik) return null;
+    _taramaAcik = true;
+    try {
+      // Windows: kamera yok — USB okuyucu klavye gibi yazar; metin kutusu açılır.
+      // Kamera penceresindeki bip burada devrede olmadığı için okutma sonucu
+      // dönünce bip BURADA çalınır (önceden bu yolda hiç ses yoktu).
+      if (Platform.isWindows) {
+        final sonuc = await _masaustuBarkodSor(context);
+        if (sonuc != null && sonuc.trim().isNotEmpty) barkodOkundu();
+        return sonuc;
+      }
+      return await showModalBottomSheet<String>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        builder: (_) => const BarkodTaramaDialog(),
+      );
+    } finally {
+      _taramaAcik = false;
     }
-    return showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => const BarkodTaramaDialog(),
-    );
   }
 }
 

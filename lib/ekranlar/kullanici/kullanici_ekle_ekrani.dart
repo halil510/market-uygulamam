@@ -243,7 +243,7 @@ class _KullaniciEkleEkraniState extends ConsumerState<KullaniciEkleEkrani>
       await _depo.yetkileriKaydet(kullaniciId, _yetkiler);
 
       if (mounted) {
-        BildirimServisi.basari(
+        BildirimServisi.tamam(
           context,
           widget.duzenlenecek == null ? 'Kullanıcı eklendi' : 'Kullanıcı güncellendi',
         );

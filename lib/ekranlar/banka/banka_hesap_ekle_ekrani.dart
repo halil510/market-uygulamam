@@ -74,7 +74,7 @@ class _BankaHesapEkleEkraniState extends ConsumerState<BankaHesapEkleEkrani> {
         ref.invalidate(bankaHesaplarProvider);
         ref.invalidate(borcDashboardProvider);
         ref.invalidate(borcOzetProvider);
-        BildirimServisi.basari(context, 'Hesap kaydedildi ✓');
+        BildirimServisi.tamam(context, 'Hesap kaydedildi');
         context.pop(true);
       }
     } catch (e) {

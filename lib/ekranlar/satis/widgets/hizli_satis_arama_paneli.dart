@@ -9,9 +9,13 @@ class HizliSatisAramaPaneli extends StatelessWidget {
   final ValueChanged<String> onDegisti;
   final VoidCallback onPluAc;
 
-  /// 🆕 Hızlı tuş (favori ürün) panelini açar. Opsiyonel bırakıldı ki
-  /// bu widget'ı kullanan başka bir ekran varsa kırılmasın.
-  final VoidCallback? onHizliTusAc;
+  /// Kamera ile barkod okumayı açar/kapatır. null → düğme gösterilmez
+  /// (Windows: kamera yok, USB okuyucu kullanılır). Hızlı tuş düğmesi
+  /// 2026-11-24'te başlık çubuğuna taşındı, kamera buraya geldi.
+  final VoidCallback? onKameraAc;
+
+  /// Kamera açıkken düğme "Arama Modu"na döner.
+  final bool kameraAcik;
 
   /// Enter (klavye ya da klavye gibi davranan barkod okuyucu) basıldığında.
   final ValueChanged<String>? onGonder;
@@ -22,7 +26,8 @@ class HizliSatisAramaPaneli extends StatelessWidget {
     required this.araFocus,
     required this.onDegisti,
     required this.onPluAc,
-    this.onHizliTusAc,
+    this.onKameraAc,
+    this.kameraAcik = false,
     this.onGonder,
   });
 
@@ -80,26 +85,30 @@ class HizliSatisAramaPaneli extends StatelessWidget {
           ),
         ),
 
-        // ── 🆕 HIZLI TUŞ (favori ürün) ────────────────────────────────
-        // Barkodsuz satılan ürünler (ekmek, poşet, çay, su) için.
-        if (onHizliTusAc != null) ...[
+        // ── KAMERA İLE BARKOD OKU ─────────────────────────────────────
+        if (onKameraAc != null) ...[
           const SizedBox(width: 8),
           Tooltip(
-            message: 'Hızlı Tuşlar',
+            message: kameraAcik ? 'Arama Modu' : 'Barkod Tara',
             child: GestureDetector(
-              onTap: onHizliTusAc,
+              onTap: onKameraAc,
               child: Container(
                 width: 46, height: 46,
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [TsRenk.primaryKoyu, TsRenk.primary],
+                  gradient: LinearGradient(
+                    colors: kameraAcik
+                        ? const [TsRenk.basarili, TsRenk.basarili]
+                        : const [TsRenk.primaryKoyu, TsRenk.primary],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
                   borderRadius: BorderRadius.circular(12),
                   boxShadow: TsGolge.renkli(TsRenk.primary),
                 ),
-                child: const Icon(Icons.bolt_rounded,
+                child: Icon(
+                    kameraAcik
+                        ? Icons.search_rounded
+                        : Icons.qr_code_scanner_rounded,
                     color: Colors.white, size: 24),
               ),
             ),

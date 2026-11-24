@@ -179,11 +179,11 @@ class _CariEkleEkraniState extends ConsumerState<CariEkleEkrani> {
       if (_duzenle) {
         await _depo.guncelle(cari);
         await _adresKaydet(cari.id!);
-        if (mounted) BildirimServisi.basari(context, 'Cari güncellendi');
+        if (mounted) BildirimServisi.tamam(context, 'Cari güncellendi');
       } else {
         final yeniId = await _depo.ekle(cari);
         await _adresKaydet(yeniId);
-        if (mounted) BildirimServisi.basari(context, 'Cari eklendi');
+        if (mounted) BildirimServisi.tamam(context, 'Cari eklendi');
       }
       // Liste hangi yoldan açılmış olursa olsun (menü dahil) güncel görünsün.
       if (mounted) ref.read(carilerProvider.notifier).yukle();

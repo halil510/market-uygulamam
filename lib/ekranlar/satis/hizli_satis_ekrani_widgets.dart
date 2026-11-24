@@ -16,7 +16,9 @@ extension _HizliSatisWidgetExt on _HizliSatisEkraniState {
       setState(() {});
     },
     onPluAc: _pluAc,
-    onHizliTusAc: _hizliTusAc,
+    // Windows'ta kamera taraması yok (USB okuyucu kullanılır).
+    onKameraAc: Platform.isWindows ? null : _kameraToggle,
+    kameraAcik: _kameraAcik,
     onGonder: _aramaGonderildi,
   );
 
@@ -48,7 +50,11 @@ extension _HizliSatisWidgetExt on _HizliSatisEkraniState {
     controller: _scanCtrl,
     flash: _flash,
     onBarkod: _barkodOkutIsle,
-    onKapat: () => setState(() => _kameraAcik = false),
+    // Telefonda kamera açıkken arama kutusu (ve yanındaki kamera düğmesi)
+    // gizlidir: çıkış bu ✕'ten — düğmeyle aynı yol, kamera da durdurulur.
+    onKapat: () {
+      if (_kameraAcik) _kameraToggle();
+    },
     onFlashToggle: () {
       setState(() => _flash = !_flash);
       _scanCtrl.toggleTorch();

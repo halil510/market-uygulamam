@@ -2,6 +2,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../cekirdek/utils/hata_utils.dart';
+import '../widgetlar/ortak/orta_onay.dart';
 
 class BildirimServisi {
   static final BildirimServisi _instance = BildirimServisi._internal();
@@ -27,6 +28,17 @@ class BildirimServisi {
         duration: const Duration(seconds: 2),
       ),
     );
+  }
+
+  /// ÖNEMLİ bir kayıt tamamlandı: ekranın ORTASINDA büyük ✓ + mesaj, ~1,3 sn
+  /// sonra kendiliğinden kaybolur, dokunmayı engellemez (bkz. orta_onay.dart).
+  /// Kaydedip ekranı kapatan işlemlerde kullanılır; çağrıdan hemen sonra
+  /// Navigator.pop yapılabilir (onay kök katmanda kalır). Sık tekrarlanan
+  /// küçük işlerde [basari] (alt bildirim) kullanılmaya devam eder.
+  static void tamam(BuildContext context, String mesaj, {String? altMesaj}) {
+    if (!OrtaOnay.goster(context, mesaj, altMesaj: altMesaj)) {
+      basari(context, altMesaj == null ? mesaj : '$mesaj — $altMesaj');
+    }
   }
 
   static void hata(BuildContext context, String mesaj) {

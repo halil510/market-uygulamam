@@ -138,7 +138,7 @@ class _KrediKartiEkleEkraniState extends ConsumerState<KrediKartiEkleEkrani> {
         ref.invalidate(krediKartlariToplamProvider);
         ref.invalidate(borcDashboardProvider);
         ref.invalidate(borcOzetProvider);
-        BildirimServisi.basari(context, 'Kredi kartı kaydedildi ✓');
+        BildirimServisi.tamam(context, 'Kredi kartı kaydedildi');
         context.pop(true);
       }
     } catch (e) {

@@ -16,12 +16,10 @@
 // birim-çarpanı (Ölçü Birimleri) katmanı ekleniyor. Sonuç doğrudan
 // satışa değil, BekleyenSiparisDeposu üzerinden "Bekleyen Sipariş"e
 // kaydedilir.
-import 'dart:async' show unawaited;
 
 import 'package:flutter/material.dart';
 import '../../cekirdek/utils/hata_utils.dart';
 import '../../uygulama/tema/uygulama_temasi.dart';
-import 'package:mobile_scanner/mobile_scanner.dart';
 import '../../tasarim_sistemi/tasarim_sistemi.dart';
 import '../../cekirdek/utils/para_utils.dart';
 import '../../modeller/urun_model.dart';
@@ -33,10 +31,7 @@ import '../../servisler/bildirim_servisi.dart';
 import '../../servisler/auth_servisi.dart';
 import '../../servisler/aktif_sube_servisi.dart';
 import '../../servisler/barkod_servisi.dart';
-import '../../servisler/kamera_yasam_dongusu.dart';
-import '../../servisler/log_servisi.dart';
 import '../birim/birim_ekrani.dart';
-import '../satis/widgets/kamera_paneli.dart';
 
 class BayiSiparisAlEkrani extends StatefulWidget {
   final CariModel bayi;
@@ -46,14 +41,7 @@ class BayiSiparisAlEkrani extends StatefulWidget {
   State<BayiSiparisAlEkrani> createState() => _BayiSiparisAlEkraniState();
 }
 
-class _BayiSiparisAlEkraniState extends State<BayiSiparisAlEkrani>
-    with WidgetsBindingObserver, KameraYasamDongusu<BayiSiparisAlEkrani> {
-  // Uygulama arka plana geçince kamera durur, öne gelince — kamera ekranı
-  // hâlâ açıksa — yeniden başlar (KameraYasamDongusu).
-  @override
-  MobileScannerController? get yasamKamerasi => _kameraCtrl;
-  @override
-  bool get kameraCalismali => _kameraAcik;
+class _BayiSiparisAlEkraniState extends State<BayiSiparisAlEkrani> {
 
   final _urunDepo = UrunDeposu();
   final _fiyatServisi = FiyatHesaplamaServisi();
@@ -66,9 +54,7 @@ class _BayiSiparisAlEkraniState extends State<BayiSiparisAlEkrani>
   bool _araniyor = false;
   bool _kaydediliyor = false;
 
-  MobileScannerController? _kameraCtrl;
-  bool _kameraAcik = false;
-  bool _flashAcik = false;
+  bool _taraniyor = false;
 
   double get _genelToplam => _sepet.fold(0.0, (s, k) => s + k.toplamTutar);
   double get _alisToplam => _sepet.fold(0.0, (s, k) => s + k.alisToplam);
@@ -78,7 +64,6 @@ class _BayiSiparisAlEkraniState extends State<BayiSiparisAlEkrani>
   void dispose() {
     _aramaCtrl.dispose();
     _notCtrl.dispose();
-    _kameraCtrl?.dispose();
     super.dispose();
   }
 
@@ -99,32 +84,25 @@ class _BayiSiparisAlEkraniState extends State<BayiSiparisAlEkrani>
     }
   }
 
-  void _kamerayiAc() {
-    // Ortak ayar (9 market formatı, 1920×1080, otomatik başlar — önceki
-    // varsayılan MobileScannerController() ile aynı başlangıç davranışı).
-    _kameraCtrl = BarkodServisi.tarayiciOlustur();
-    _flashAcik = false; // yeni kamera oturumu fener kapalı başlar
-    setState(() => _kameraAcik = true);
-  }
-
-  /// Kamera ekranını kapatır. Controller, kamera widget'ı ağaçtan
-  /// ayrıldıktan SONRA (sonraki karede) dispose edilir: önceden aynı anda
-  /// dispose ediliyordu → hâlâ takılı MobileScanner kendi kapanışında
-  /// dispose edilmiş controller'ı durdurmaya çalışıyordu.
-  void _kamerayiKapat() {
-    final ctrl = _kameraCtrl;
-    _kameraCtrl = null;
-    setState(() => _kameraAcik = false);
-    if (ctrl != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        unawaited(ctrl.dispose());
-      });
+  /// Kamera: Etiket / Mal Alımı ile aynı "Barkod Tara" penceresi
+  /// (BarkodTaramaDialog — zoom, köşe çerçevesi, yaşam döngüsü; Windows'ta
+  /// USB okuyucu için metin kutusu). Eski tam ekran kamera 2026-11-24'te kaldırıldı.
+  Future<void> _barkodTara() async {
+    if (_taraniyor) return;
+    _taraniyor = true;
+    try {
+      final barkod = await BarkodServisi().barkodTara(context);
+      if (barkod == null || !mounted) return;
+      await _barkodOkundu(barkod);
+    } catch (e) {
+      if (mounted) BildirimServisi.hata(context, 'Barkod okunamadı: ${kullaniciyaHataMetni(e)}');
+    } finally {
+      _taraniyor = false;
     }
   }
 
   Future<void> _barkodOkundu(String barkod) async {
     if (!mounted) return;
-    _kamerayiKapat();
     final urun = await _urunDepo.barkodlaGetir(barkod);
     if (!mounted) return;
     if (urun == null) {
@@ -187,8 +165,8 @@ class _BayiSiparisAlEkraniState extends State<BayiSiparisAlEkrani>
         subeId: AktifSubeServisi().subeId,
       );
       if (!mounted) return;
-      BildirimServisi.basari(context,
-          '${widget.bayi.unvan} için sipariş kaydedildi — Bekleyen Siparişler\'den onaylayabilirsiniz.');
+      BildirimServisi.tamam(context, 'Sipariş kaydedildi',
+          altMesaj: '${widget.bayi.unvan} — Bekleyen Siparişler\'den onaylayabilirsiniz');
       Navigator.pop(context, true);
     } catch (e) {
       if (mounted) BildirimServisi.hata(context, 'Sipariş kaydedilemedi: $e');
@@ -199,26 +177,6 @@ class _BayiSiparisAlEkraniState extends State<BayiSiparisAlEkrani>
 
   @override
   Widget build(BuildContext context) {
-    if (_kameraAcik && _kameraCtrl != null) {
-      return Scaffold(
-        backgroundColor: Colors.black,
-        body: SatisKameraPaneli(
-          controller: _kameraCtrl!,
-          flash: _flashAcik,
-          onBarkod: _barkodOkundu,
-          onKapat: _kamerayiKapat,
-          onFlashToggle: () {
-            final ctrl = _kameraCtrl;
-            if (ctrl == null) return;
-            setState(() => _flashAcik = !_flashAcik);
-            unawaited(ctrl.toggleTorch().catchError((Object e) {
-              LogServisi().uyari('Kamera ışığı değiştirilemedi (Bayi sipariş)', hata: e);
-            }));
-          },
-        ),
-      );
-    }
-
     return Scaffold(
       backgroundColor: TsRenk.arkaplan(context),
       appBar: TsAppBar(
@@ -255,8 +213,8 @@ class _BayiSiparisAlEkraniState extends State<BayiSiparisAlEkrani>
                     boxShadow: TsGolge.yumusak),
                 child: IconButton(
                   icon: const Icon(Icons.qr_code_scanner, color: TsRenk.primary),
-                  tooltip: 'Barkod Okut',
-                  onPressed: _kamerayiAc,
+                  tooltip: 'Barkod Tara',
+                  onPressed: _barkodTara,
                 ),
               ),
             ]),

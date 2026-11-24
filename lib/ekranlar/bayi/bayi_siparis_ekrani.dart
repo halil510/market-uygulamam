@@ -131,7 +131,7 @@ class _BayiSiparisEkraniState extends State<BayiSiparisEkrani> {
         not: _notCtrl.text.trim().isEmpty ? null : _notCtrl.text.trim(),
       );
       if (!mounted) return;
-      BildirimServisi.basari(context, 'Siparişiniz alındı — onay bekliyor.');
+      BildirimServisi.tamam(context, 'Siparişiniz alındı', altMesaj: 'Onay bekliyor');
       Navigator.pop(context);
     } catch (e) {
       if (mounted) BildirimServisi.hata(context, 'Sipariş gönderilemedi: $e');

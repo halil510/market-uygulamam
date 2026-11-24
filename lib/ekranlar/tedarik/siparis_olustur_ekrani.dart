@@ -178,7 +178,7 @@ class _SiparisOlusturEkraniState extends ConsumerState<SiparisOlusturEkrani> {
       );
 
       if (mounted) {
-        BildirimServisi.basari(context, 'Sipariş oluşturuldu: $siparisNo');
+        BildirimServisi.tamam(context, 'Sipariş oluşturuldu', altMesaj: 'No: $siparisNo');
         Navigator.of(context).pop(true);
       }
     } catch (e) {

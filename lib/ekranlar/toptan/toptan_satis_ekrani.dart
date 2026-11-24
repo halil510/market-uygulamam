@@ -8,7 +8,9 @@
 // kanıtlanmış akış) kullanıyor; üstüne fiyat grubu/kademe/koli-adet-kg
 // hesaplama katmanı ve "Logo tarzı" fatura-önizleme görünümlü sepet
 // ekliyor.
+import 'dart:io' show Platform;
 import 'package:flutter/material.dart';
+import '../../servisler/barkod_servisi.dart';
 import '../../saglayicilar/riverpod/cari_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -231,21 +233,41 @@ class _ToptanSatisEkraniState extends State<ToptanSatisEkrani> {
         if (_secilenBayi != null) ...[
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: TsBosluk.md),
-            child: TextField(
-              controller: _aramaCtrl,
-              decoration: InputDecoration(
-                hintText: 'Ürün ara (ad, barkod, kod)...',
-                prefixIcon: const Icon(Icons.search),
-                filled: true,
-                fillColor: TsRenk.zemin(TsRenk.notr, opaklik: 0.06),
-                border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(TsRadius.md),
-                    borderSide: BorderSide.none),
+            child: Row(children: [
+              Expanded(
+                child: TextField(
+                  controller: _aramaCtrl,
+                  decoration: InputDecoration(
+                    hintText: 'Ürün ara (ad, barkod, kod)...',
+                    prefixIcon: const Icon(Icons.search),
+                    filled: true,
+                    fillColor: TsRenk.zemin(TsRenk.notr, opaklik: 0.06),
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(TsRadius.md),
+                        borderSide: BorderSide.none),
+                  ),
+                  onChanged: _urunAra,
+                  onSubmitted: _aramaGonderildi,
+                  textInputAction: TextInputAction.search,
+                ),
               ),
-              onChanged: _urunAra,
-              onSubmitted: _aramaGonderildi,
-              textInputAction: TextInputAction.search,
-            ),
+              // Kamera ile barkod oku. Windows'ta yok (USB okuyucu ekran
+              // genelinde dinlenir — DonanimBarkodDinleyici).
+              if (!Platform.isWindows) ...[
+                const SizedBox(width: TsBosluk.sm),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: TsRenk.primary,
+                    borderRadius: BorderRadius.circular(TsRadius.md),
+                  ),
+                  child: IconButton(
+                    icon: const Icon(Icons.qr_code_scanner, color: Colors.white),
+                    tooltip: 'Barkod Tara',
+                    onPressed: _kameraIleOkut,
+                  ),
+                ),
+              ],
+            ]),
           ),
           if (_aramaSonuclari.isNotEmpty)
             Container(

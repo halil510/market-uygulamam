@@ -242,7 +242,7 @@ class _SiparisDetayEkraniState extends State<_SiparisDetayEkrani> {
       } else if (secim == 'irsaliye') {
         await _irsaliyeOlustur(cari, satisId);
       } else if (mounted) {
-        BildirimServisi.basari(context, 'Satış oluşturuldu');
+        BildirimServisi.tamam(context, 'Satış oluşturuldu');
       }
       if (mounted) Navigator.pop(context, true);
     } catch (e) {

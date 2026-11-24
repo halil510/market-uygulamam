@@ -1,55 +1,12 @@
 // lib/ekranlar/tedarik/alim_ekrani_gorunum.dart
 //
-// Mal Alımı ekranının görsel parçaları (kamera, arama, sonuçlar, kalem kartı,
+// Mal Alımı ekranının görsel parçaları (arama, sonuçlar, kalem kartı,
 // alt toplam/ödeme paneli) — alim_ekrani.dart'taki tek parça build()
 // metodundan ayrıldı (2026-10-07 refactor). İş mantığı ekranda.
 // ignore_for_file: invalid_use_of_protected_member
 part of 'alim_ekrani.dart';
 
 extension _AlimGorunum on _AlimEkraniState {
-  Widget _kameraPaneli() => SizedBox(
-    height: 160,
-    child: Stack(
-      children: [
-        MobileScanner(
-          controller: _scanCtrl,
-          onDetect: (capture) {
-            // Format bazlı doğrulama + merkeze en yakın barkod
-            // (yarım ITF okuması gibi güvenilmez okumalar atlanır).
-            final barkod = BarkodServisi.kameraOkumasiniSec(capture);
-            if (barkod != null) _barkodOkutInline(barkod);
-          },
-        ),
-        Positioned(
-          top: 8,
-          right: 8,
-          child: IconButton(
-            icon: const Icon(Icons.close, color: Colors.white),
-            onPressed: _kameraToggle,
-          ),
-        ),
-        Positioned(
-          bottom: 12,
-          left: 0,
-          right: 0,
-          child: Center(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-              decoration: BoxDecoration(
-                color: Colors.black54,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: const Text(
-                'Barkodu kameraya gösterin',
-                style: TextStyle(color: Colors.white, fontSize: 12),
-              ),
-            ),
-          ),
-        ),
-      ],
-    ),
-  );
-
   Widget _aramaKutusu() => Padding(
     padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
     child: Row(
@@ -78,35 +35,22 @@ extension _AlimGorunum on _AlimEkraniState {
             },
           ),
         ),
-        if (!Platform.isWindows) const SizedBox(width: 8),
-        // Kamera toggle butonu (Windows'ta yok)
-        if (!Platform.isWindows)
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            decoration: BoxDecoration(
-              color: _kameraAcik
-                  ? Theme.of(context).colorScheme.primary
-                  : TsRenk.arkaplan(context),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: _kameraAcik
-                    ? Theme.of(context).colorScheme.primary
-                    : TsRenk.ayirac(context),
-              ),
-            ),
-            child: IconButton(
-              icon: Icon(
-                _kameraAcik ? Icons.qr_code_scanner : Icons.qr_code_2,
-                color: _kameraAcik
-                    ? Colors.white
-                    : TsRenk.metinIkincil(context),
-                size: 24,
-              ),
-              tooltip: _kameraAcik ? 'Kamerayı Kapat' : 'Barkod Okut',
-              onPressed: _kameraToggle,
-              visualDensity: VisualDensity.compact,
-            ),
+        const SizedBox(width: 8),
+        // Barkod Tara: kamera penceresi (Windows'ta USB okuyucu için metin
+        // kutusu açar). Eskiden başlık çubuğundaydı; yanındaki satır içi
+        // kamera düğmesi kaldırıldı.
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.primary,
+            borderRadius: BorderRadius.circular(12),
           ),
+          child: IconButton(
+            icon: const Icon(Icons.qr_code_scanner, color: Colors.white, size: 24),
+            tooltip: 'Barkod Tara',
+            onPressed: _barkodOku,
+            visualDensity: VisualDensity.compact,
+          ),
+        ),
       ],
     ),
   );

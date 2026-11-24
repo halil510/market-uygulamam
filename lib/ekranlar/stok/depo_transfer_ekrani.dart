@@ -7,8 +7,10 @@
 // kaydı bırakıyordu. Artık gerçek 'sube_urun' tablosu ve gerçek
 // 'subeler' listesi kullanılıyor — transfer GERÇEKTEN kaynak şubenin
 // payını düşürüp hedef şubenin payını artırıyor.
+import 'dart:io' show Platform;
 import 'package:flutter/material.dart';
 import 'package:market_plus/cekirdek/utils/metin_arama.dart';
+import '../../servisler/barkod_servisi.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../cekirdek/utils/para_utils.dart';
@@ -76,10 +78,14 @@ class _DepoTransferEkraniState extends ConsumerState<DepoTransferEkrani> {
 
   List<UrunModel> get _filtrelenmis {
     final q = aramaNormalize(_araCtrl.text);
+    final ham = _araCtrl.text.trim();
     final seciliIdsOlanlar = _miktarlar.entries
         .where((e) => e.value > 0).map((e) => e.key).toSet();
+    // Ad ya da barkod (USB okuyucuyla okutulan / elle yazılan barkod da bulunsun).
     final liste = q.isEmpty ? _urunler
-        : _urunler.where((u) => aramaNormalize(u.urunAdi).contains(q)).toList();
+        : _urunler.where((u) =>
+            aramaNormalize(u.urunAdi).contains(q) ||
+            (ham.isNotEmpty && (u.barkod ?? '').contains(ham))).toList();
     return [
       ...liste.where((u) => seciliIdsOlanlar.contains(u.id)),
       ...liste.where((u) => !seciliIdsOlanlar.contains(u.id)),
@@ -170,6 +176,29 @@ class _DepoTransferEkraniState extends ConsumerState<DepoTransferEkrani> {
     }
   }
 
+  /// Kamera ile barkod oku ("Barkod Tara" penceresi — Etiket / Mal Alımı ile
+  /// aynı). Ürün barkodla (ek barkodlar, UPC/EAN eşdeğeri dahil) bulunur ve
+  /// transfer miktarı penceresi açılır; bulunamazsa uyarılır, hiçbir şey seçilmez.
+  Future<void> _barkodTara() async {
+    try {
+      final barkod = await BarkodServisi().barkodTara(context);
+      if (barkod == null || !mounted) return;
+      final temiz = barkod.trim();
+      final bulunan = await UrunDeposu().barkodlaGetir(temiz);
+      if (!mounted) return;
+      final u = bulunan == null
+          ? null
+          : _urunler.where((x) => x.id == bulunan.id).firstOrNull;
+      if (u == null) {
+        BildirimServisi.uyari(context, 'Barkod bulunamadı: $temiz');
+        return;
+      }
+      await _miktarGir(u);
+    } catch (e) {
+      if (mounted) BildirimServisi.hata(context, 'Barkod okunamadı: $e');
+    }
+  }
+
   /// Masaüstü: seçili ürünün transfer miktarını diyalogla gir (0 = kaldır).
   Future<void> _miktarGir(UrunModel u) async {
     final ctrl = TextEditingController(
@@ -254,16 +283,35 @@ class _DepoTransferEkraniState extends ConsumerState<DepoTransferEkrani> {
                 (v) => setState(() => _hedefSubeId = v), TsRenk.basarili)),
           ]),
           const SizedBox(height: 8),
-          TextField(
-            controller: _araCtrl,
-            decoration: InputDecoration(
-              hintText: 'Ürün ara...',
-              prefixIcon: const Icon(Icons.search, size: 18),
-              filled: true, fillColor: TsRenk.arkaplan(context),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide.none),
-              contentPadding: const EdgeInsets.symmetric(vertical: 8)),
-          ),
+          Row(children: [
+            Expanded(
+              child: TextField(
+                controller: _araCtrl,
+                decoration: InputDecoration(
+                  hintText: 'Ürün adı veya barkod ara...',
+                  prefixIcon: const Icon(Icons.search, size: 18),
+                  filled: true, fillColor: TsRenk.arkaplan(context),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide.none),
+                  contentPadding: const EdgeInsets.symmetric(vertical: 8)),
+              ),
+            ),
+            // Kamera ile barkod oku (Windows'ta yok — USB okuyucu kutuya yazar).
+            if (!Platform.isWindows) ...[
+              const SizedBox(width: 8),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: TsRenk.primary,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: IconButton(
+                  icon: const Icon(Icons.qr_code_scanner, color: Colors.white),
+                  tooltip: 'Barkod Tara',
+                  onPressed: _islem ? null : _barkodTara,
+                ),
+              ),
+            ],
+          ]),
         ]),
       ),
       Expanded(child: _yukleniyor

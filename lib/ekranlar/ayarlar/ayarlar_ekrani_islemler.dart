@@ -58,7 +58,7 @@ extension _AyarlarIslemlerExt on _AyarlarEkraniState {
                 await _ayarGuncelle('firma_vergi_no', verCtrl.text.trim());
                 if (!mounted || !dCtx1.mounted) return;
                 Navigator.pop(dCtx1);
-                BildirimServisi.basari(context, 'Firma bilgileri kaydedildi ✓');
+                BildirimServisi.tamam(context, 'Firma bilgileri kaydedildi');
               } catch (e) {
                 if (!mounted) return;
                 BildirimServisi.hata(context, 'Kayıt hatası: $e');
@@ -407,29 +407,11 @@ extension _AyarlarIslemlerExt on _AyarlarEkraniState {
       final Uint8List fileBytes = await dosya.readAsBytes();
 
       if (!mounted) return;
-
-      if (!mounted) return;
-      final progressCtx = context;
-      if (!progressCtx.mounted) return;
-      showDialog(
-        context: progressCtx,
-        barrierDismissible: false,
-        useRootNavigator: true,
-        builder: (ctx) =>
-            const ProgressDialog(mesaj: 'Excel dosyası işleniyor...'),
-      );
-
-      IceriAktarSonuc? sonuc;
-      try {
-        sonuc = await ExcelServisi().exceldenurunleriBytesIceriAl(fileBytes);
-      } catch (e) {
-        if (progressCtx.mounted) Navigator.of(progressCtx, rootNavigator: true).pop();
-        if (mounted) BildirimServisi.hata(context, 'Excel işleme hatası: $e');
-        return;
-      }
-
-      if (progressCtx.mounted) Navigator.of(progressCtx, rootNavigator: true).pop();
-      if (!mounted) return;
+      // Ürün listesindeki içe almayla AYNI akış: ilerleme penceresi (okuma +
+      // kayıt aşaması, satır sayısı, ürün adı); hata da olsa pencere kapanır.
+      final sonuc =
+          await ExcelIceAktarYardimcisi.urunleriIlerlemeyleIceAl(context, fileBytes);
+      if (sonuc == null || !mounted) return;
 
       if ((sonuc.eklenen + sonuc.guncellenen) > 0) {
         await _yukle();
@@ -438,9 +420,8 @@ extension _AyarlarIslemlerExt on _AyarlarEkraniState {
         if (mounted) _excelHataDialog(sonuc);
       }
     } catch (e) {
-      try {
-        if (mounted) Navigator.of(context).pop();
-      } catch (e) {/* ignore */}
+      // Körlemesine pop() YAPILMAZ: ilerleme penceresi kendi içinde kapanır;
+      // önceden burada Navigator.pop() Ayarlar ekranının kendisini kapatabiliyordu.
       if (mounted) BildirimServisi.hata(context, 'Hata: $e');
     }
   }

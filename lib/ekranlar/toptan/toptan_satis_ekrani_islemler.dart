@@ -132,6 +132,27 @@ extension _ToptanSatisIslemlerExt on _ToptanSatisEkraniState {
     if (mounted) setState(() => _aramaSonuclari = sonuc);
   }
 
+  /// Arama kutusunun yanındaki kamera düğmesi: Etiket / Mal Alımı / Sipariş
+  /// Al ile aynı "Barkod Tara" penceresi. Kamera okuması YALNIZ barkodla
+  /// eşleşen ürünü ekler — ada göre aramaya düşüp tek sonucu kendiliğinden
+  /// sepete atmaz (yanlış ürün riski); bulunamazsa uyarır.
+  Future<void> _kameraIleOkut() async {
+    if (_secilenBayi == null) return;
+    try {
+      final barkod = await BarkodServisi().barkodTara(context);
+      if (barkod == null || !mounted) return;
+      final urun = await _urunDepo.barkodlaGetir(barkod.trim());
+      if (!mounted) return;
+      if (urun == null) {
+        BildirimServisi.uyari(context, 'Barkod bulunamadı: ${barkod.trim()}');
+        return;
+      }
+      await _urunEkle(urun);
+    } catch (e) {
+      if (mounted) BildirimServisi.hata(context, 'Barkod okunamadı: $e');
+    }
+  }
+
   /// Arama kutusunda Enter ya da ekran genelinde okuyucu girişi (el
   /// terminali / USB okuyucu). Önceden Enter'ın karşılığı yoktu: okutulan
   /// ürün eklenmiyor, sadece arama listesi açılıyordu.
@@ -404,7 +425,7 @@ extension _ToptanSatisIslemlerExt on _ToptanSatisEkraniState {
       if (faturaKes == true) {
         await _faturalandir(satisId, bayiSnapshot, tarih, satisKalemler);
       } else if (mounted) {
-        BildirimServisi.basari(context, 'Toptan satış tamamlandı: $fisNo');
+        BildirimServisi.tamam(context, 'Toptan satış tamamlandı', altMesaj: 'Fiş No: $fisNo');
       }
     } catch (e) {
       if (mounted) BildirimServisi.hata(context, 'Satış kaydedilemedi: $e');
@@ -490,7 +511,7 @@ extension _ToptanSatisIslemlerExt on _ToptanSatisEkraniState {
       );
 
       if (!mounted) return;
-      BildirimServisi.basari(context, 'Fatura oluşturuldu ✓');
+      BildirimServisi.tamam(context, 'Fatura oluşturuldu');
       context.push('/fatura/detay/$yeniId');
     } catch (e) {
       if (mounted) BildirimServisi.hata(context, 'Faturalandırma hatası: $e');

@@ -15,6 +15,7 @@ import '../../modeller/urun_model.dart';
 import '../../uygulama/tema/uygulama_temasi.dart';
 import '../../tasarim_sistemi/tasarim_sistemi.dart';
 import '../../servisler/bildirim_servisi.dart';
+import '../../servisler/barkod_servisi.dart';
 import '../../cekirdek/utils/para_utils.dart';
 import 'masaustu/toptan_urun_masaustu_gorunum.dart';
 
@@ -86,6 +87,19 @@ class _ToptanUrunListesiEkraniState extends State<ToptanUrunListesiEkrani> {
       if (mounted) BildirimServisi.hata(context, 'Arama yapılamadı: ${kullaniciyaHataMetni(e)}');
     } finally {
       if (mounted) setState(() => _araniyor = false);
+    }
+  }
+
+  /// Kamera ile barkod oku ("Barkod Tara" penceresi — Etiket / Mal Alımı ile
+  /// aynı). Okunan barkod arama kutusuna yazılır; arama dinleyicisi listeyi
+  /// getirir, ürün yine kullanıcı seçimiyle eklenir.
+  Future<void> _kameraIleAra() async {
+    try {
+      final barkod = await BarkodServisi().barkodTara(context);
+      if (barkod == null || !mounted) return;
+      _aramaCtrl.text = barkod.trim();
+    } catch (e) {
+      if (mounted) BildirimServisi.hata(context, 'Barkod okunamadı: ${kullaniciyaHataMetni(e)}');
     }
   }
 
@@ -181,20 +195,39 @@ class _ToptanUrunListesiEkraniState extends State<ToptanUrunListesiEkrani> {
         Padding(
           padding: const EdgeInsets.all(14),
           child: Column(children: [
-            TextField(
-              controller: _aramaCtrl,
-              focusNode: _aramaOdak,
-              decoration: InputDecoration(
-                hintText: 'Ürün adı veya barkod ile ara...',
-                prefixIcon: const Icon(Icons.search, size: 20),
-                filled: true, fillColor: context.inputFill,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-                isDense: true,
-                suffixIcon: _aramaCtrl.text.isNotEmpty
-                    ? IconButton(icon: const Icon(Icons.clear, size: 18), onPressed: () => _aramaCtrl.clear())
-                    : null,
+            Row(children: [
+              Expanded(
+                child: TextField(
+                  controller: _aramaCtrl,
+                  focusNode: _aramaOdak,
+                  decoration: InputDecoration(
+                    hintText: 'Ürün adı veya barkod ile ara...',
+                    prefixIcon: const Icon(Icons.search, size: 20),
+                    filled: true, fillColor: context.inputFill,
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                    isDense: true,
+                    suffixIcon: _aramaCtrl.text.isNotEmpty
+                        ? IconButton(icon: const Icon(Icons.clear, size: 18), onPressed: () => _aramaCtrl.clear())
+                        : null,
+                  ),
+                ),
               ),
-            ),
+              // Kamera ile barkod oku (Windows'ta yok — USB okuyucu kutuya yazar).
+              if (!Platform.isWindows) ...[
+                const SizedBox(width: 8),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: TsRenk.primary,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: IconButton(
+                    icon: const Icon(Icons.qr_code_scanner, color: Colors.white),
+                    tooltip: 'Barkod Tara',
+                    onPressed: _kameraIleAra,
+                  ),
+                ),
+              ],
+            ]),
             if (_araniyor)
               const Padding(padding: EdgeInsets.only(top: 12), child: LinearProgressIndicator(minHeight: 2))
             else if (_aramaSonuclari.isNotEmpty)

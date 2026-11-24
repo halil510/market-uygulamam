@@ -563,7 +563,7 @@ extension _UrunEkleAiSesExt on _UrunEkleEkraniState {
 
       if (widget.duzenlenecekUrun == null) {
         final yeniId = await _depo.ekle(urun);
-        if (mounted) BildirimServisi.basari(context, 'Ürün eklendi');
+        if (mounted) BildirimServisi.tamam(context, 'Ürün eklendi');
         // Kullanıcı isteği: görsel otomatik olarak buluta yüklensin —
         // ARKA PLANDA yapılıyor (await EDİLMİYOR), kullanıcı yükleme
         // bitmesini beklemeden ekrandan çıkabilir. Görsel yoksa veya
@@ -579,7 +579,7 @@ extension _UrunEkleAiSesExt on _UrunEkleEkraniState {
         final eskiFiyat = widget.duzenlenecekUrun!.satisFiyati;
         final oran = fiyatDegisimOraniHesapla(eskiFiyat, urun.satisFiyati);
         await _depo.guncelle(urun);
-        if (mounted) BildirimServisi.basari(context, 'Ürün güncellendi');
+        if (mounted) BildirimServisi.tamam(context, 'Ürün güncellendi');
         if (oran != null) {
           OnayMerkeziServisi().kaydet(
             tur: OnayTuru.fiyatDegisimi,

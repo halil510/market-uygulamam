@@ -192,7 +192,7 @@ class _GiderEkleEkraniState extends ConsumerState<GiderEkleEkrani> {
         );
       }
       if (mounted) {
-        BildirimServisi.basari(context, duzenleniyor ? 'Gider güncellendi ✓' : 'Gider kaydedildi ✓');
+        BildirimServisi.tamam(context, duzenleniyor ? 'Gider güncellendi' : 'Gider kaydedildi');
         context.pop(true);
       }
     } catch (e) {

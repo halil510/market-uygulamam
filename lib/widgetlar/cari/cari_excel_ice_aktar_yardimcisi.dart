@@ -10,7 +10,7 @@ import 'package:file_picker/file_picker.dart';
 import '../../servisler/excel_servisi.dart';
 import '../../servisler/bildirim_servisi.dart';
 import '../../tasarim_sistemi/tasarim_sistemi.dart';
-import '../ortak/yukleniyor_widget.dart';
+import '../ortak/ilerleme_penceresi.dart';
 
 class CariExcelIceAktarYardimcisi {
   /// Excel dosyası seçtirir, carileri içe aktarır ve sonucu dialog ile
@@ -25,24 +25,21 @@ class CariExcelIceAktarYardimcisi {
       final Uint8List fileBytes = await dosya.readAsBytes();
 
       if (!context.mounted) return;
-      final progressCtx = context;
-      showDialog(
-        context: progressCtx,
-        barrierDismissible: false,
-        useRootNavigator: true,
-        builder: (ctx) => const ProgressDialog(mesaj: 'Excel dosyası işleniyor...'),
-      );
-
+      final ilerleme = IlerlemePenceresi.ac(context,
+          baslik: 'Cariler içe alınıyor', asama: 'Excel dosyası okunuyor…');
       CariIceAktarSonuc? sonuc;
       try {
-        sonuc = await ExcelServisi().exceldenCarileriBytesIceriAl(fileBytes);
+        sonuc = await ExcelServisi().exceldenCarileriBytesIceriAl(fileBytes,
+            onIlerleme: (i, n, unvan) =>
+                ilerleme.guncelle(i, n, asama: 'Kaydediliyor', ayrinti: unvan));
       } catch (e) {
-        if (progressCtx.mounted) Navigator.of(progressCtx, rootNavigator: true).pop();
+        ilerleme.kapat();
         if (context.mounted) BildirimServisi.hata(context, 'Excel işleme hatası: $e');
         return;
+      } finally {
+        // Hata da olsa pencere MUTLAKA kapanır (birden çok çağrı güvenli).
+        ilerleme.kapat();
       }
-
-      if (progressCtx.mounted) Navigator.of(progressCtx, rootNavigator: true).pop();
       if (!context.mounted) return;
 
       if (sonuc.basarili > 0) {
@@ -52,9 +49,8 @@ class CariExcelIceAktarYardimcisi {
         if (context.mounted) _hataDialog(context, sonuc);
       }
     } catch (e) {
-      try {
-        if (context.mounted) Navigator.of(context, rootNavigator: true).pop();
-      } catch (_) { /* ignore */ }
+      // İlerleme penceresi yukarıda her durumda kapatılır; körlemesine pop()
+      // YAPILMAZ (pencere zaten kapanmışsa alttaki ekranı kapatırdı).
       if (context.mounted) BildirimServisi.hata(context, 'Hata: $e');
     }
   }

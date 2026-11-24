@@ -36,8 +36,12 @@ class UrunDeposu {
   /// performans-kritik senaryolar için TEK bir transaction içinde
   /// çalışan, çok daha hızlı bir alternatif sunuyor. Stok değişikliği
   /// takibi (event sourcing) burada da korunuyor.
+  ///
+  /// [onIlerleme]: (kaydedilen, toplam, ürün adı) — ilerleme penceresi için;
+  /// her 5 satırda bir ve en sonda çağrılır. Kayıt mantığını değiştirmez.
   Future<Map<String, dynamic>> topluEkleGuncelle(
-      List<({UrunModel urun, int? mevcutId})> satirlar) async {
+      List<({UrunModel urun, int? mevcutId})> satirlar,
+      {void Function(int kaydedilen, int toplam, String urunAdi)? onIlerleme}) async {
     final db = await _d;
     var eklenen = 0, guncellenen = 0;
     // 🔴🔴 KRİTİK DÜZELTME (kendi-keşif turu — Excel modülü denetimi):
@@ -59,7 +63,11 @@ class UrunDeposu {
     // satır KENDİ İÇ transaction'ında işleniyor — bir satır hata
     // verirse SADECE o satır atlanır, diğerleri (hız avantajı
     // korunarak) yine de kaydedilir.
-    for (final s in satirlar) {
+    for (var sira = 0; sira < satirlar.length; sira++) {
+      final s = satirlar[sira];
+      if (onIlerleme != null && sira % 5 == 0) {
+        onIlerleme(sira, satirlar.length, s.urun.urunAdi);
+      }
       try {
         int? etkilenenId;
         String? hareketGid;
@@ -169,6 +177,7 @@ class UrunDeposu {
         basarisizSatirlar.add('$tanimlayici: $e');
       }
     }
+    onIlerleme?.call(satirlar.length, satirlar.length, '');
     return {
       'eklenen': eklenen,
       'guncellenen': guncellenen,

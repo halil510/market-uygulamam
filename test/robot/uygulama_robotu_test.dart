@@ -36,6 +36,7 @@ import 'package:market_plus/servisler/masa/qr_menu_sunucu_servisi.dart';
 import 'package:market_plus/servisler/masa/qr_siparis_cekici_servisi.dart';
 import 'package:market_plus/uygulama/uygulama.dart';
 import 'package:market_plus/veri/database/veritabani.dart';
+import 'package:market_plus/widgetlar/ortak/orta_onay.dart';
 import 'robot_ortam.dart';
 
 class _Bulgu {
@@ -142,6 +143,9 @@ const _aranabilir = {_aranacakUrun, 'Robot Tedarikçi', 'Robot Müşteri', 'Robo
 const _kayitBeklenmeyen = {
   '/satis/para-ustu', '/barkod/uret', '/barkod/etiket', '/satis/sicak',
   '/satis/soguk', '/urun/fiyat-simulasyon',
+  // Cari detay: alt çubuktaki "Hareket Ekle" / "Tahsilat / Ödeme" yalnız
+  // ilgili ekranı AÇAR (kaydı o ekran yapar; robot onu ayrıca gezer).
+  '/cari/detay/1',
 };
 
 /// 869 önekli, kontrol hanesi doğru, benzersiz EAN-13.
@@ -661,7 +665,10 @@ void main() {
           .evaluate()
           .map((e) => ((e.widget as Text).data ?? '').trim())
           .where((s) => s.length > 3 && s.length < 120);
-      return {...alanHatalari, ...bildirimler, ...metinler}.take(4).join(' / ');
+      // Önemli kayıtların onayı ekranın ORTASINDA (OrtaOnay) gösterilir;
+      // kısa sürede kaybolduğu için metni doğrudan oradan alınır.
+      final ortaOnay = [if (OrtaOnay.sonMesaj != null) OrtaOnay.sonMesaj!];
+      return {...ortaOnay, ...alanHatalari, ...bildirimler, ...metinler}.take(4).join(' / ');
     }
 
     /// Ekranda görünen buton metinleri (sekme adları dahil).
@@ -765,6 +772,7 @@ void main() {
         }
 
         // ── 1) Ekranın kendi formu: doldur → Kaydet ──────────────────────
+        OrtaOnay.sonMesaj = null; // önceki ekranın onayı karışmasın
         final sayimOnce = await tabloSayilari();
         var (doldurulan, basildi) = await formuDoldurVeKaydet();
         if (basildi.isNotEmpty) ekranHataMetni('"$basildi" sonrası');
@@ -790,6 +798,7 @@ void main() {
         if (basildi.isEmpty) {
           final dugme = ekleDugmesi();
           if (dugme.evaluate().isNotEmpty) {
+            OrtaOnay.sonMesaj = null;
             final onceArti = await tabloSayilari();
             await tester.tap(dugme.first, warnIfMissed: false);
             await bekle(10);

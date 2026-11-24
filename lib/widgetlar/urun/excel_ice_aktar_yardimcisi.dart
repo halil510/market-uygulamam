@@ -9,7 +9,7 @@ import 'package:file_picker/file_picker.dart';
 import '../../servisler/excel_servisi.dart';
 import '../../servisler/bildirim_servisi.dart';
 import '../../tasarim_sistemi/tasarim_sistemi.dart';
-import '../ortak/yukleniyor_widget.dart';
+import '../ortak/ilerleme_penceresi.dart';
 
 class ExcelIceAktarYardimcisi {
   /// Excel/CSV dosyası seçtirir, ürünleri içe aktarır ve sonucu dialog ile
@@ -24,25 +24,8 @@ class ExcelIceAktarYardimcisi {
       final Uint8List fileBytes = await dosya.readAsBytes();
 
       if (!context.mounted) return;
-      final progressCtx = context;
-      showDialog(
-        context: progressCtx,
-        barrierDismissible: false,
-        useRootNavigator: true,
-        builder: (ctx) => const ProgressDialog(mesaj: 'Excel dosyası işleniyor...'),
-      );
-
-      IceriAktarSonuc? sonuc;
-      try {
-        sonuc = await ExcelServisi().exceldenurunleriBytesIceriAl(fileBytes);
-      } catch (e) {
-        if (progressCtx.mounted) Navigator.of(progressCtx, rootNavigator: true).pop();
-        if (context.mounted) BildirimServisi.hata(context, 'Excel işleme hatası: $e');
-        return;
-      }
-
-      if (progressCtx.mounted) Navigator.of(progressCtx, rootNavigator: true).pop();
-      if (!context.mounted) return;
+      final sonuc = await urunleriIlerlemeyleIceAl(context, fileBytes);
+      if (sonuc == null || !context.mounted) return;
 
       if ((sonuc.eklenen + sonuc.guncellenen) > 0) {
         onTamamlandi();
@@ -51,10 +34,34 @@ class ExcelIceAktarYardimcisi {
         if (context.mounted) _hataDialog(context, sonuc);
       }
     } catch (e) {
-      try {
-        if (context.mounted) Navigator.of(context, rootNavigator: true).pop();
-      } catch (_) { /* ignore */ }
+      // İlerleme penceresi urunleriIlerlemeyleIceAl içinde her durumda
+      // kapatılır; burada körlemesine pop() YAPILMAZ (önceden yapılıyordu →
+      // pencere zaten kapanmışsa alttaki ekran kapanabiliyordu).
       if (context.mounted) BildirimServisi.hata(context, 'Hata: $e');
+    }
+  }
+
+  /// Ürün Excel'ini ilerleme penceresiyle içe alır (Ürün listesi ve Ayarlar
+  /// ekranı ortak kullanır). Pencere hata da olsa MUTLAKA kapanır. Hata
+  /// olursa kullanıcıya gösterilir ve null döner.
+  static Future<IceriAktarSonuc?> urunleriIlerlemeyleIceAl(
+      BuildContext context, List<int> fileBytes) async {
+    final ilerleme = IlerlemePenceresi.ac(context,
+        baslik: 'Ürünler içe alınıyor', asama: 'Excel dosyası okunuyor…');
+    try {
+      return await ExcelServisi().exceldenurunleriBytesIceriAl(
+        fileBytes,
+        onProgress: (i, n) =>
+            ilerleme.guncelle(i, n, asama: 'Satırlar kontrol ediliyor'),
+        onKayitIlerleme: (i, n, ad) =>
+            ilerleme.guncelle(i, n, asama: 'Kaydediliyor', ayrinti: ad),
+      );
+    } catch (e) {
+      ilerleme.kapat();
+      if (context.mounted) BildirimServisi.hata(context, 'Excel işleme hatası: $e');
+      return null;
+    } finally {
+      ilerleme.kapat();
     }
   }
 

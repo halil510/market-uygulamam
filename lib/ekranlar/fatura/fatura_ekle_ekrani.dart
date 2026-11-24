@@ -371,10 +371,10 @@ class _FaturaEkleEkraniState extends ConsumerState<FaturaEkleEkrani> {
       if (otomatikNo) {
         final kaydedilen = await _faturaDepo.idileGetir(faturaId);
         if (!mounted) return;
-        BildirimServisi.basari(context,
-            'Fatura oluşturuldu — No: ${kaydedilen?.faturaNo ?? '-'}');
+        BildirimServisi.tamam(context, 'Fatura oluşturuldu',
+            altMesaj: 'No: ${kaydedilen?.faturaNo ?? '-'}');
       } else {
-        BildirimServisi.basari(context, 'Fatura oluşturuldu — No: $girilenFaturaNo');
+        BildirimServisi.tamam(context, 'Fatura oluşturuldu', altMesaj: 'No: $girilenFaturaNo');
       }
       context.pop(true);
     } catch (e) {

@@ -166,7 +166,7 @@ class _IrsaliyeEkleEkraniState extends ConsumerState<IrsaliyeEkleEkrani> {
       );
 
       if (!mounted) return;
-      BildirimServisi.basari(context, 'İrsaliye oluşturuldu ✓');
+      BildirimServisi.tamam(context, 'İrsaliye oluşturuldu');
       if (mounted) Navigator.pop(context);
     } catch (e) {
       if (mounted) BildirimServisi.hata(context, 'Hata: ${bildirimMetniniSadelestir(e.toString())}');

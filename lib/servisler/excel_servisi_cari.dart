@@ -95,7 +95,10 @@ extension ExcelServisiCari on ExcelServisi {
     return path;
   }
 
-  Future<CariIceAktarSonuc> exceldenCarileriBytesIceriAl(Uint8List bytes) async {
+  /// [onIlerleme]: (işlenen, toplam, cari ünvanı) — ilerleme penceresi için;
+  /// her 5 satırda bir ve en sonda çağrılır. Kayıt mantığını değiştirmez.
+  Future<CariIceAktarSonuc> exceldenCarileriBytesIceriAl(Uint8List bytes,
+      {void Function(int islenen, int toplam, String unvan)? onIlerleme}) async {
     final excel = await compute(_decodeExcelIsolate, bytes);
     if (excel.tables.isEmpty) {
       throw Exception('Excel dosyasında sayfa bulunamadı');
@@ -136,8 +139,14 @@ extension ExcelServisiCari on ExcelServisi {
     final cariDepo = CariDeposu();
     final adresDepo = CariAdresDeposu();
 
+    final veriSatiri = sheet.rows.length - baslikSatiri - 1;
     for (int i = baslikSatiri + 1; i < sheet.rows.length; i++) {
       final row = sheet.rows[i];
+      final sira = i - baslikSatiri - 1;
+      if (onIlerleme != null && sira % 5 == 0) {
+        final u = unvanIdx != -1 && unvanIdx < row.length ? _getCellValue(row[unvanIdx]) : '';
+        onIlerleme(sira, veriSatiri, u);
+      }
       if (row.every((c) => c?.value == null)) continue;
       try {
         final kod = kodIdx < row.length ? _getCellValue(row[kodIdx]) : '';
@@ -234,6 +243,7 @@ extension ExcelServisiCari on ExcelServisi {
         hatalar.add('Satır ${i + 1}: $e');
       }
     }
+    onIlerleme?.call(veriSatiri, veriSatiri, '');
 
     return CariIceAktarSonuc(
       eklenen: eklenen,

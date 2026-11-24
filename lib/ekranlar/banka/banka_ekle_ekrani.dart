@@ -80,7 +80,7 @@ class _BankaEkleEkraniState extends ConsumerState<BankaEkleEkrani> {
         // ÖNCEDEN: kayıt sonrası hiçbir yer yenilenmiyordu (aynı desendeki
         // diğer düzeltmelerle tutarlı olarak eklendi).
         ref.invalidate(bankalarProvider);
-        BildirimServisi.basari(context, 'Banka kaydedildi ✓');
+        BildirimServisi.tamam(context, 'Banka kaydedildi');
         context.pop(true);
       }
     } catch (e) {

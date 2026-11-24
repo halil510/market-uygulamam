@@ -357,6 +357,8 @@ class ExcelServisi {
   Future<IceriAktarSonuc> exceldenurunleriBytesIceriAl(
     List<int> bytes, {
     void Function(int islemde, int toplam)? onProgress,
+    // Kayıt aşaması (veritabanına yazma) ilerlemesi: (kaydedilen, toplam, ürün adı).
+    void Function(int kaydedilen, int toplam, String urunAdi)? onKayitIlerleme,
   }) async {
     final excel = await compute(_decodeExcelIsolate, bytes);
     if (excel.tables.isEmpty) {
@@ -745,7 +747,8 @@ class ExcelServisi {
     // Gerçek veritabanı yazma işlemi burada, TEK bir transaction
     // içinde topluca yapılıyor (bkz. yukarıdaki not).
     if (bekleyenSatirlar.isNotEmpty) {
-      final sonuc = await depo.topluEkleGuncelle(bekleyenSatirlar);
+      final sonuc = await depo.topluEkleGuncelle(bekleyenSatirlar,
+          onIlerleme: onKayitIlerleme);
       eklenen = (sonuc['eklenen'] as int?) ?? 0;
       guncellenen = (sonuc['guncellenen'] as int?) ?? 0;
       // bkz. UrunDeposu.topluEkleGuncelle üzerindeki kritik düzeltme

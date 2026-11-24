@@ -277,7 +277,8 @@ class _TahsilatOdemeEkraniState extends ConsumerState<TahsilatOdemeEkrani> {
         // deseni kullanıyor — aynısı burada da uygulanıyor.
         ref.invalidate(cariDetayProvider(widget.cariId));
         ref.read(carilerProvider.notifier).yukle();
-        BildirimServisi.basari(context, '$_islemTipi kaydedildi');
+        BildirimServisi.tamam(context,
+            '${_islemTipi == 'Odeme' ? 'Ödeme' : _islemTipi} kaydedildi');
         context.pop();
       }
     } catch (e) {

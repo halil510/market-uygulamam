@@ -4,7 +4,6 @@
 //  - _ara(): 300ms debounce + _depo.ara() DB sorgusu
 //  - Timer dispose eklendi
 //  - setState batching iyileştirildi
-import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -18,9 +17,7 @@ import '../../modeller/cari_model.dart';
 import '../../modeller/banka_hesap_model.dart';
 import '../../servisler/bildirim_servisi.dart';
 import '../../servisler/barkod_servisi.dart';
-import '../../servisler/kamera_yasam_dongusu.dart';
 import '../../servisler/alim_islem_servisi.dart';
-import 'package:mobile_scanner/mobile_scanner.dart';
 import '../../uygulama/tema/uygulama_temasi.dart';
 import '../../tasarim_sistemi/tasarim_sistemi.dart';
 import '../../servisler/auth_servisi.dart';
@@ -74,14 +71,9 @@ class AlimEkrani extends ConsumerStatefulWidget {
   ConsumerState<AlimEkrani> createState() => _AlimEkraniState();
 }
 
-class _AlimEkraniState extends ConsumerState<AlimEkrani>
-    with WidgetsBindingObserver, KameraYasamDongusu<AlimEkrani> {
-  // Uygulama arka plana geçince kamera durur, öne gelince — panel açıksa —
-  // yeniden başlar (KameraYasamDongusu).
-  @override
-  MobileScannerController? get yasamKamerasi => _scanCtrl;
-  @override
-  bool get kameraCalismali => _kameraAcik;
+// Kamera: yalnız "Barkod Tara" penceresi (BarkodTaramaDialog — zoom, köşe
+// çerçevesi, yaşam döngüsü). Eski satır içi kamera paneli 2026-11-24'te kaldırıldı.
+class _AlimEkraniState extends ConsumerState<AlimEkrani> {
 
   final _urunDepo  = UrunDeposu();
   final _barkodSrv = BarkodServisi();
@@ -100,10 +92,6 @@ class _AlimEkraniState extends ConsumerState<AlimEkrani>
 
   final _araCtrl    = TextEditingController();
   Timer? _aramaDebounce;
-  bool _kameraAcik = false;
-  late MobileScannerController _scanCtrl;
-  String _sonBarkod = '';
-  DateTime _sonBarkodZaman = DateTime(2000);
 
   @override
   void initState() {
@@ -119,11 +107,6 @@ class _AlimEkraniState extends ConsumerState<AlimEkrani>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       // AlimNotifier hazır
     });
-    // Ortak ayar (9 market formatı, 1920×1080). autoStart: true → kamera,
-    // panel açılıp MobileScanner yerleşince başlar, panel kapanınca widget
-    // kendisi durdurur (önceden ayrıca start() da çağrılıyordu → ikinci
-    // start "controllerInitializing" hatası atıyordu).
-    _scanCtrl = BarkodServisi.tarayiciOlustur();
   }
 
   @override
@@ -132,8 +115,6 @@ class _AlimEkraniState extends ConsumerState<AlimEkrani>
       k.dispose();
     }
     _aramaDebounce?.cancel();
-    // dispose() kamerayı da serbest bırakır (mobile_scanner 7.4.4+).
-    _scanCtrl.dispose();
     _araCtrl.dispose();
     super.dispose();
   }
@@ -160,26 +141,6 @@ class _AlimEkraniState extends ConsumerState<AlimEkrani>
       // Kozmetik: arama listesi boş kalır, kullanıcı tekrar yazabilir —
       // ama hata artık görünmez değil (CLAUDE.md §5.7).
       LogServisi().uyari('Alım ürün araması başarısız', hata: e, yigin: st);
-    }
-  }
-
-  void _kameraToggle() {
-    final yeni = !_kameraAcik;
-    // Açılışta başlatmayı panel içindeki MobileScanner yapar (autoStart);
-    // kapanışta durdurma güvenli sarmalla (hata kayda yazılır).
-    if (!yeni) unawaited(kameraDurdur(_scanCtrl, yer: 'Alım'));
-    if (mounted) { _kameraAcik = yeni; setState(() {}); }
-  }
-
-  Future<void> _barkodOkutInline(String barkod) async {
-    try {  
-      final now = DateTime.now();
-      if (_sonBarkod == barkod && now.difference(_sonBarkodZaman).inMilliseconds < 1500) return;
-      _sonBarkod = barkod;
-      _sonBarkodZaman = now;
-      await _barkodIsleme(barkod);
-        } catch (e) {
-      if (kDebugMode) if (mounted) debugPrint('Hata: $e');
     }
   }
 
@@ -260,10 +221,6 @@ class _AlimEkraniState extends ConsumerState<AlimEkrani>
   }
 
   Future<void> _barkodOku() async {
-    // Satır içi kamera paneli açıksa önce kapat: "Barkod Tara" penceresi AYRI
-    // bir kamera açar; ikisi aynı anda çalışırsa platform kamerası tek olduğu
-    // için pencere hata verebilir ve okumalar alttaki panele de düşebilir.
-    if (_kameraAcik) _kameraToggle();
     try {
       final barkod = await _barkodSrv.barkodTara(context);
       if (barkod == null || !mounted) return;
@@ -382,8 +339,8 @@ class _AlimEkraniState extends ConsumerState<AlimEkrani>
       );
 
       if (mounted) {
-        BildirimServisi.basari(context,
-            '${_kalemler.length} kalem stoka eklendi');
+        BildirimServisi.tamam(context, 'Mal alımı kaydedildi',
+            altMesaj: '${_kalemler.length} kalem stoka eklendi');
         for (final k in _kalemler) {
           k.dispose();
         }
@@ -407,15 +364,8 @@ class _AlimEkraniState extends ConsumerState<AlimEkrani>
         baslikWidget: Text(_tedarikci != null
             ? (widget.mevcutSiparisId != null ? 'Teslim Al: ${_tedarikci!.unvan}' : 'Alım: ${_tedarikci!.unvan}')
             : 'Mal Alımı'),
-        aksiyonlar: [
-          IconButton(
-              icon: const Icon(Icons.qr_code_scanner, color: Colors.white),
-              tooltip: 'Barkod',
-              onPressed: _barkodOku),
-        ],
       ),
       body: Column(children: [
-        if (_kameraAcik) _kameraPaneli(),
         _aramaKutusu(),
         if (_aramaSonuclari.isNotEmpty) _aramaSonuclariListesi(),
         Expanded(

@@ -125,8 +125,8 @@ class _TopluDovizGuncellemeEkraniState extends State<TopluDovizGuncellemeEkrani>
       }
       final guncellenenIds = await UrunDeposu().topluAlanGuncelle(guncellemeler);
       if (!mounted) return;
-      BildirimServisi.basari(context,
-          '${guncellenenIds.length} ürünün fiyatı güncel kurla yeniden hesaplandı ✓');
+      BildirimServisi.tamam(context, 'Fiyatlar güncellendi',
+          altMesaj: '${guncellenenIds.length} ürün güncel kurla yeniden hesaplandı');
       Navigator.pop(context, true);
     } catch (e) {
       if (mounted) BildirimServisi.hata(context, 'Güncelleme başarısız: $e');

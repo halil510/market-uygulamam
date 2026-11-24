@@ -37,26 +37,26 @@ extension _EtiketTasarimGorunumExt on _EtiketTasarimEkraniState {
               ),
             ),
           ),
-          // Windows'ta kamera yok (USB okuyucu arama kutusuna yazar).
+          // Barkod Tara: Mal Alımı ile aynı kamera penceresi. Windows'ta yok
+          // (USB okuyucu arama kutusuna yazar).
           if (!Platform.isWindows) ...[
             const SizedBox(width: 8),
-            GestureDetector(
-              onTap: _kameraToggle,
-              child: Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: _kameraAcik ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.primary.withAlpha(26),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(Icons.qr_code_scanner, color: _kameraAcik ? Colors.white : Theme.of(context).colorScheme.primary),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.primary,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: IconButton(
+                icon: const Icon(Icons.qr_code_scanner, color: Colors.white, size: 24),
+                tooltip: 'Barkod Tara',
+                onPressed: _barkodTara,
+                visualDensity: VisualDensity.compact,
               ),
             ),
           ],
         ]),
       ),
-      if (_kameraAcik && _scanCtrl != null) _kameraPaneli(),
-      if (_aramaSonuclari.isNotEmpty && !_kameraAcik) _aramaSonucListesi(),
+      if (_aramaSonuclari.isNotEmpty) _aramaSonucListesi(),
       if (_sepet.isNotEmpty)
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
@@ -115,60 +115,6 @@ extension _EtiketTasarimGorunumExt on _EtiketTasarimEkraniState {
             const Icon(Icons.chevron_right, size: 18),
           ]),
         ),
-      ),
-    );
-  }
-
-  Widget _kameraPaneli() {
-    return Container(
-      height: 180,
-      margin: const EdgeInsets.fromLTRB(12, 0, 12, 6),
-      decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), color: Colors.black),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(14),
-        child: LayoutBuilder(builder: (context, c) => Stack(children: [
-          // Tarama alanı = yeşil çerçeve (aynı dikdörtgen): yalnız çerçevenin
-          // içi okunur — yan raftaki / koliye yapışık ikinci barkod okunmaz.
-          Positioned.fill(
-            child: MobileScanner(
-              controller: _scanCtrl,
-              scanWindow: Rect.fromCenter(
-                center: Offset(c.maxWidth / 2, c.maxHeight / 2),
-                width: c.maxWidth < 200 ? c.maxWidth : 200,
-                height: c.maxHeight < 100 ? c.maxHeight : 100,
-              ),
-              onDetect: (capture) {
-                // Format bazlı doğrulama + çerçeve merkezine en yakın barkod.
-                final barkod = BarkodServisi.kameraOkumasiniSec(capture);
-                if (barkod != null) _barkodIleEkle(barkod);
-              },
-            ),
-          ),
-          Center(
-            child: IgnorePointer(
-              child: Container(
-                width: 200,
-                height: 100,
-                decoration: BoxDecoration(
-                  border: Border.all(color: Colors.greenAccent, width: 2),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            bottom: 8,
-            left: 0,
-            right: 0,
-            child: Center(
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(12)),
-                child: const Text('Barkodu çerçeve içine getirin', style: TextStyle(color: Colors.white70, fontSize: 11)),
-              ),
-            ),
-          ),
-        ])),
       ),
     );
   }

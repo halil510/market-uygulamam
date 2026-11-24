@@ -437,35 +437,69 @@ class _CariDetayIcerikState extends ConsumerState<_CariDetayIcerik>
         _hareketTab(),
         _analizTab(context, c),
       ]),
-      floatingActionButton: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          FloatingActionButton.small(
-            heroTag: 'hareket',
-            backgroundColor: TsRenk.bilgi,
-            foregroundColor: Colors.white,
-            onPressed: () => context.push('/cari/hareket/${c.id}'),
-            tooltip: 'Hareket Ekle',
-            child: const Icon(Icons.receipt_long_outlined),
-          ),
-          const SizedBox(height: 8),
-          FloatingActionButton.extended(
-        elevation: 6,
-            heroTag: 'tahsilat',
-            backgroundColor: AppRenkler.primary,
-            foregroundColor: Colors.white,
-            icon: const Icon(Icons.payments_outlined),
-            label: const Text('Tahsilat/Ödeme'),
-            onPressed: () async {
-              await context.push('/cari/tahsilat/${c.id}');
-              // Kullanıcı bu arada başka ekrana geçtiyse bu ekran kapanmıştır.
-              if (!mounted) return;
-              ref.invalidate(cariDetayProvider(c.id!));
-              ref.read(carilerProvider.notifier).yukle();
-              _hareketYukle();
-            },
-          ),
-        ],
+      // Alt eylem çubuğu (2026-11-24): önceden sağ altta yüzen iki düğme vardı —
+      // üstteki "Hareket Ekle" küçük, yazısız bir simgeydi (ne olduğu anlaşılmıyordu)
+      // ve ikisi de listenin son satırlarını örtüyordu. Artık ekranın altında,
+      // yan yana, yazılı iki büyük düğme.
+      bottomNavigationBar: _altEylemCubugu(c),
+    );
+  }
+
+  Future<void> _sonrasindaYenile(String yol, int cariId) async {
+    await context.push(yol);
+    // Kullanıcı bu arada başka ekrana geçtiyse bu ekran kapanmıştır.
+    if (!mounted) return;
+    ref.invalidate(cariDetayProvider(cariId));
+    ref.read(carilerProvider.notifier).yukle();
+    _hareketYukle();
+  }
+
+  Widget _altEylemCubugu(CariModel c) {
+    return Material(
+      color: TsRenk.kart(context),
+      elevation: 8,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          child: Row(children: [
+            Expanded(
+              flex: 2,
+              child: SizedBox(
+                height: 52,
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: TsRenk.bilgi,
+                    side: const BorderSide(color: TsRenk.bilgi, width: 1.5),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  icon: const Icon(Icons.receipt_long_outlined, size: 22),
+                  label: const Text('Hareket Ekle',
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                  onPressed: () => _sonrasindaYenile('/cari/hareket/${c.id}', c.id!),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              flex: 3,
+              child: SizedBox(
+                height: 52,
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppRenkler.primary,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  icon: const Icon(Icons.payments_outlined, size: 24),
+                  label: const Text('Tahsilat / Ödeme',
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                  onPressed: () => _sonrasindaYenile('/cari/tahsilat/${c.id}', c.id!),
+                ),
+              ),
+            ),
+          ]),
+        ),
       ),
     );
   }

@@ -13,24 +13,19 @@
 //      ürünler ANINDA bir öneri listesinde görünür
 //   3. Bir öneriye dokunulunca, o ürün ANINDA (ayrı kaydet butonuna
 //      gerek olmadan) QR menü listesine eklenir ve veritabanına yazılır
-//   4. Barkod okuyucu ikonuna basılınca kamera açılır, okutulan barkod
-//      TAM eşleşirse ürün doğrudan eklenir
+//   4. Barkod okuyucu ikonuna basılınca "Barkod Tara" penceresi açılır,
+//      okutulan barkod TAM eşleşirse ürün doğrudan eklenir
 //   5. Listedeki her ürünün yanında bir "kaldır" ikonu var — dokununca
 //      ANINDA listeden ve veritabanından kaldırılır
-import 'dart:async' show unawaited;
 import 'dart:io';
 import 'package:flutter/material.dart';
 import '../../cekirdek/utils/hata_utils.dart';
-import 'package:mobile_scanner/mobile_scanner.dart';
 import '../../depolar/urun_deposu.dart';
 import '../../modeller/urun_model.dart';
 import '../../uygulama/tema/uygulama_temasi.dart';
 import '../../tasarim_sistemi/tasarim_sistemi.dart';
 import '../../servisler/bildirim_servisi.dart';
 import '../../servisler/barkod_servisi.dart';
-import '../../servisler/kamera_yasam_dongusu.dart';
-import '../../servisler/log_servisi.dart';
-import '../satis/widgets/kamera_paneli.dart';
 import '../../cekirdek/utils/para_utils.dart';
 
 class QrMenuUrunSecimEkrani extends StatefulWidget {
@@ -40,13 +35,7 @@ class QrMenuUrunSecimEkrani extends StatefulWidget {
   State<QrMenuUrunSecimEkrani> createState() => _QrMenuUrunSecimEkraniState();
 }
 
-class _QrMenuUrunSecimEkraniState extends State<QrMenuUrunSecimEkrani>
-    with WidgetsBindingObserver, KameraYasamDongusu<QrMenuUrunSecimEkrani> {
-  @override
-  MobileScannerController? get yasamKamerasi => _kameraCtrl;
-
-  @override
-  bool get kameraCalismali => _kameraAcik;
+class _QrMenuUrunSecimEkraniState extends State<QrMenuUrunSecimEkrani> {
 
   // Kullanıcı isteği: "ürünlerin resmi kartda gözüksün." Önce cihazın
   // kendi dosyasını (hızlı, internetsiz) dener; yoksa bulut adresini
@@ -90,11 +79,6 @@ class _QrMenuUrunSecimEkraniState extends State<QrMenuUrunSecimEkrani>
   bool _yukleniyor = true;
   bool _araniyor = false;
 
-  // Barkod kamerası
-  MobileScannerController? _kameraCtrl;
-  bool _kameraAcik = false;
-  bool _flashAcik = false;
-
   @override
   void initState() {
     super.initState();
@@ -106,7 +90,6 @@ class _QrMenuUrunSecimEkraniState extends State<QrMenuUrunSecimEkrani>
   void dispose() {
     _aramaCtrl.dispose();
     _aramaOdak.dispose();
-    _kameraCtrl?.dispose();
     super.dispose();
   }
 
@@ -198,41 +181,27 @@ class _QrMenuUrunSecimEkraniState extends State<QrMenuUrunSecimEkrani>
     if (mounted) BildirimServisi.basari(context, '${u.urunAdi} QR menüden kaldırıldı');
   }
 
-  void _kamerayiAc() {
-    // Ortak ayar: 9 market formatı, 1920×1080 (önceden varsayılan ayar →
-    // tüm formatlar, düşük çözünürlük).
-    _kameraCtrl = BarkodServisi.tarayiciOlustur();
-    _flashAcik = false; // yeni kamera oturumu fener kapalı başlar
-    setState(() => _kameraAcik = true);
-  }
-
-  /// Kamera ekranını kapatır. Controller, kamera widget'ı ağaçtan
-  /// ayrıldıktan SONRA (sonraki karede) dispose edilir: önceden aynı anda
-  /// dispose ediliyordu → hâlâ takılı MobileScanner kendi kapanışında
-  /// dispose edilmiş controller'ı durdurmaya çalışıyordu.
-  void _kamerayiKapat() {
-    final ctrl = _kameraCtrl;
-    _kameraCtrl = null;
-    setState(() => _kameraAcik = false);
-    if (ctrl != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(ctrl.dispose()));
+  /// Kamera: diğer ekranlarla aynı "Barkod Tara" penceresi (BarkodTaramaDialog
+  /// — zoom, köşe çerçevesi, yaşam döngüsü). Eski tam ekran kamera
+  /// 2026-11-24'te kaldırıldı. Okunan barkod TAM eşleşirse ürün eklenir.
+  Future<void> _barkodTara() async {
+    try {
+      final barkod = await BarkodServisi().barkodTara(context);
+      if (barkod == null || !mounted) return;
+      final urun = await _depo.barkodlaGetir(barkod.trim());
+      if (!mounted) return;
+      if (urun == null) {
+        BildirimServisi.hata(context, 'Bu barkodla eşleşen ürün bulunamadı');
+        return;
+      }
+      if (_qrListesiIdler.contains(urun.id)) {
+        BildirimServisi.uyari(context, '${urun.urunAdi} zaten listede');
+        return;
+      }
+      await _urunEkle(urun);
+    } catch (e) {
+      if (mounted) BildirimServisi.hata(context, 'Ürün eklenemedi: ${kullaniciyaHataMetni(e)}');
     }
-  }
-
-  Future<void> _barkodOkundu(String barkod) async {
-    if (!mounted) return;
-    _kamerayiKapat();
-    final urun = await _depo.barkodlaGetir(barkod);
-    if (!mounted) return;
-    if (urun == null) {
-      BildirimServisi.hata(context, 'Bu barkodla eşleşen ürün bulunamadı');
-      return;
-    }
-    if (_qrListesiIdler.contains(urun.id)) {
-      BildirimServisi.uyari(context, '${urun.urunAdi} zaten listede');
-      return;
-    }
-    await _urunEkle(urun);
   }
 
   String _fiyatAltYazi(UrunModel u) =>
@@ -240,28 +209,6 @@ class _QrMenuUrunSecimEkraniState extends State<QrMenuUrunSecimEkrani>
 
   @override
   Widget build(BuildContext context) {
-    if (_kameraAcik && _kameraCtrl != null) {
-      return Scaffold(
-        backgroundColor: Colors.black,
-        body: SatisKameraPaneli(
-          controller: _kameraCtrl!,
-          flash: _flashAcik,
-          onBarkod: _barkodOkundu,
-          onKapat: _kamerayiKapat,
-          onFlashToggle: () {
-            setState(() => _flashAcik = !_flashAcik);
-            final ctrl = _kameraCtrl;
-            if (ctrl != null) {
-              // toggleTorch Future'dır: hatası (fener yok vb.) kayda yazılır.
-              unawaited(ctrl.toggleTorch().then<void>((_) {},
-                  onError: (Object e) =>
-                      LogServisi().uyari('Kamera ışığı değiştirilemedi (QR menü)', hata: e)));
-            }
-          },
-        ),
-      );
-    }
-
     return Scaffold(
       backgroundColor: context.scaffoldBg,
       appBar: TsAppBar(
@@ -301,14 +248,12 @@ class _QrMenuUrunSecimEkraniState extends State<QrMenuUrunSecimEkrani>
               if (!Platform.isWindows)
               DecoratedBox(
                 decoration: BoxDecoration(
-                    color: TsRenk.kart(context),
-                    borderRadius: BorderRadius.circular(TsRadius.md),
-                    border: Border.all(color: TsRenk.ayirac(context)),
-                    boxShadow: TsGolge.yumusak),
+                    color: TsRenk.primary,
+                    borderRadius: BorderRadius.circular(TsRadius.md)),
                 child: IconButton(
-                  icon: const Icon(Icons.qr_code_scanner, color: TsRenk.primary),
-                  tooltip: 'Barkod Okut',
-                  onPressed: _kamerayiAc,
+                  icon: const Icon(Icons.qr_code_scanner, color: Colors.white),
+                  tooltip: 'Barkod Tara',
+                  onPressed: _barkodTara,
                 ),
               ),
             ]),

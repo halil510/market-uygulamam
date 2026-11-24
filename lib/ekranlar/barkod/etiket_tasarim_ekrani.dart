@@ -11,8 +11,6 @@ import '../../cekirdek/utils/dosya_paylasim.dart';
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../tasarim_sistemi/tasarim_sistemi.dart';
@@ -21,7 +19,6 @@ import '../../modeller/urun_model.dart';
 import '../../servisler/yazdirma_servisi.dart';
 import '../../servisler/bildirim_servisi.dart';
 import '../../servisler/barkod_servisi.dart';
-import '../../servisler/kamera_yasam_dongusu.dart';
 import '../../servisler/etiket_ayarlari.dart';
 import '../../servisler/etiket_baski_servisi.dart';
 import '../../cekirdek/utils/para_utils.dart';
@@ -47,31 +44,21 @@ class EtiketTasarimEkrani extends StatefulWidget {
 }
 
 class _EtiketTasarimEkraniState extends State<EtiketTasarimEkrani>
-    with
-        SingleTickerProviderStateMixin,
-        WidgetsBindingObserver,
-        KameraYasamDongusu<EtiketTasarimEkrani> {
-  @override
-  MobileScannerController? get yasamKamerasi => _scanCtrl;
-
-  @override
-  // Kamera paneli yalnız ilk sekmede (liste) görünür: "Tasarım ve Yazıcı"
-  // sekmesindeyken MobileScanner ağaçtan çıkıp kamerayı durdurur; öne gelişte
-  // görünmeyen kamerayı yeniden BAŞLATMA.
-  bool get kameraCalismali => _kameraAcik && _tab.index == 0;
-
+    with SingleTickerProviderStateMixin {
+  // Kamera: Mal Alımı ile aynı "Barkod Tara" penceresi (BarkodTaramaDialog —
+  // zoom, köşe çerçevesi, yaşam döngüsü). Eski satır içi kamera paneli
+  // 2026-11-24'te kaldırıldı.
   final _depo = UrunDeposu();
   final _yazdirma = YazdirmaServisi();
   final _araCtrl = TextEditingController();
   final _araFocus = FocusNode();
   late TabController _tab;
-  MobileScannerController? _scanCtrl;
 
   List<UrunModel> _aramaSonuclari = [];
   final List<_EtiketKalem> _sepet = [];
   Timer? _araDebounce;
-  bool _kameraAcik = false;
-  // Kamera aynı barkodu saniyede birçok kez okur: kısa aralıkta tekrar eden okuma adet artırmaz.
+  bool _taraniyor = false;
+  // USB okuyucu aynı barkodu çift gönderirse kısa aralıkta tekrar eden okuma adet artırmaz.
   String? _sonTaranan;
   DateTime? _sonTaramaZamani;
   static const _ayniBarkodMinAralik = Duration(milliseconds: 1200);
@@ -97,7 +84,6 @@ class _EtiketTasarimEkraniState extends State<EtiketTasarimEkrani>
     _araCtrl.dispose();
     _araFocus.dispose();
     _tab.dispose();
-    _scanCtrl?.dispose();
     super.dispose();
   }
 
@@ -134,25 +120,20 @@ class _EtiketTasarimEkraniState extends State<EtiketTasarimEkrani>
   }
 
   // ── Barkod okuyucu ────────────────────────────────────────────────────────
-  void _kameraToggle() {
-    MobileScannerController? kapanacak;
-    setState(() {
-      _kameraAcik = !_kameraAcik;
-      if (_kameraAcik) {
-        // Ortak ayar: 9 market formatı, 1920×1080, arka kamera.
-        _scanCtrl = BarkodServisi.tarayiciOlustur();
-      } else {
-        kapanacak = _scanCtrl;
-        _scanCtrl = null;
-      }
-    });
-    // Controller, kamera widget'ı ağaçtan ayrıldıktan SONRA (sonraki karede)
-    // dispose edilir: önceden aynı anda dispose ediliyordu → hâlâ takılı
-    // MobileScanner kendi kapanışında dispose edilmiş controller'ı
-    // durdurmaya çalışıyordu.
-    final c = kapanacak;
-    if (c != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(c.dispose()));
+  Future<void> _barkodTara() async {
+    if (_taraniyor) return;
+    _taraniyor = true;
+    try {
+      final barkod = await BarkodServisi().barkodTara(context);
+      if (barkod == null || !mounted) return;
+      // Pencereden gelen okuma bilinçli tek okumadır: çift okuma süzgecine
+      // takılmasın (aynı ürünü art arda iki kez okutmak adet 2 yapmalı).
+      _sonTaranan = null;
+      await _barkodIleEkle(barkod);
+    } catch (e) {
+      if (mounted) BildirimServisi.hata(context, 'Barkod okunamadı: $e');
+    } finally {
+      _taraniyor = false;
     }
   }
 
@@ -172,11 +153,6 @@ class _EtiketTasarimEkraniState extends State<EtiketTasarimEkrani>
       return;
     }
     _sepeteEkle(urun);
-    if (_kameraAcik) {
-      try {
-        HapticFeedback.lightImpact();
-      } catch (_) {/* titreşim yoksa önemsiz */}
-    }
   }
 
   // ── Liste işlemleri ───────────────────────────────────────────────────────

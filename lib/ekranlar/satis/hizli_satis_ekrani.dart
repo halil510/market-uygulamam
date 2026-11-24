@@ -389,14 +389,14 @@ class _HizliSatisEkraniState extends ConsumerState<HizliSatisEkrani>
               tooltip: 'Menü',
               onTap: () => masaustuMenuAc(context),
             ),
-          // Windows'ta kamera taraması yok (USB okuyucu kullanılır).
-          if (!Platform.isWindows)
-            _AppBarButon(
-              icon: _kameraAcik ? Icons.search_rounded : Icons.qr_code_scanner_rounded,
-              renk: _kameraAcik ? TsRenk.basarili : Colors.white,
-              tooltip: _kameraAcik ? 'Arama Modu' : 'Barkod Tara',
-              onTap: _kameraToggle,
-            ),
+          // Hızlı tuşlar (barkodsuz ürünler). Kamera düğmesiyle yer değiştirdi
+          // (2026-11-24): kamera artık arama kutusunun yanında.
+          _AppBarButon(
+            icon: Icons.bolt_rounded,
+            renk: Colors.white,
+            tooltip: 'Hızlı Tuşlar',
+            onTap: _hizliTusAc,
+          ),
           _AppBarButon(
             icon: Icons.person_add_outlined,
             renk: Colors.white,

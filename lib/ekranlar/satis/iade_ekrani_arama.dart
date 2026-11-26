@@ -133,22 +133,41 @@ extension _IadeAramaExt on _IadeEkraniState {
       // 🔴 DÜZELTME (Madde 34 — Barkod/POS denetimi, 2026-09-20): terazi
       // barkodu (13 hane, prefix 20-29, gömülü ürün kodu+ağırlık) iadede de
       // çözülür — önceden literal aranıp hiç eşleşmiyordu.
-      final tartim = BarkodServisi.tartimBarkodCoz(barkod);
-      final aranacakKod = tartim?.urunKodu ?? barkod;
-      final urun = await _urunDepo.barkodlaGetir(aranacakKod);
+      // Ürün kodu "00123" ya da sıfırsız "123" kayıtlı olabilir (satışla
+      // AYNI kural: UrunDeposu.teraziUrunuGetir).
+      final b = BarkodServisi.normalizeEt(barkod);
+      final tartim = BarkodServisi.tartimBarkodCoz(b);
+      final teraziUrunu =
+          tartim == null ? null : await _urunDepo.teraziUrunuGetir(tartim.urunKodu);
+      final urun = teraziUrunu ?? await _urunDepo.barkodlaGetir(b);
       if (!mounted) return;
       if (urun == null) {
-        _msg('Ürün bulunamadı: $barkod', err: true);
+        _msg(
+            tartim != null
+                ? 'Terazi ürün kodu ${tartim.urunKodu} kayıtlı değil'
+                : 'Ürün bulunamadı: $b',
+            err: true);
         return;
       }
       _secilenUrunAyarla(urun);
       // Terazi barkodundaki gömülü ağırlığı ön-doldur (satıştaki AYNI
-      // davranış) — kasiyer yine de elle düzeltebilir.
-      if (tartim != null && mounted) {
+      // davranış: KG → 0,450, GRAM → 450) — kasiyer yine de elle düzeltebilir.
+      // Birim ağırlık değilse ön-doldurulmaz, kasiyer miktarı kendi girer.
+      // Fiyatlı etikette ağırlık = etiket tutarı ÷ kg fiyatı.
+      final gram = (tartim != null && teraziUrunu != null)
+          ? tartim.gramHesapla(urun.indirimliFiyat)
+          : null;
+      final miktar = gram == null ? null : teraziMiktari(urun.birimAdi, gram);
+      if (miktar != null && mounted) {
         setState(() {
-          _miktar = tartim.miktarKg;
-          _miktarCtrl.text = tartim.miktarKg.toStringAsFixed(3);
+          _miktar = miktar;
+          _miktarCtrl.text = teraziBirimi(urun.birimAdi) == TeraziBirimi.gram
+              ? miktar.toStringAsFixed(0)
+              : miktar.toStringAsFixed(3);
         });
+      } else if (tartim != null && teraziUrunu != null) {
+        _msg('${urun.urunAdi}: birimi "${urun.birimAdi}" — terazi ağırlığı '
+            'kullanılmadı, miktarı elle girin', err: true);
       }
     } catch (e, st) {
       LogServisi().hata('Hata', hata: e, yigin: st);

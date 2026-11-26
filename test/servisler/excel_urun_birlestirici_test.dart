@@ -141,4 +141,107 @@ void main() {
       expect(sonuc.marka, equals('YeniMarka'));
     });
   });
+
+  // 2026-11-24 kullanıcı kuralı: "listemde 10 lira, Excel'de 10'dan yüksekse
+  // güncellenecek, 8 ise dokunmayacak" — satış, alış, alış KDV'li.
+  group('ExcelUrunBirlestirici.fiyatKarari (fiyat yalnız artar)', () {
+    const mevcut = UrunModel(
+      id: 1,
+      urunAdi: 'A ürünü',
+      birimAdi: 'Adet',
+      alisFiyat: 10,
+      alisFiyatKdvDahil: 12,
+      satisFiyati: 10,
+      alisKdvOran: 20,
+      kdvOran: '20',
+    );
+
+    test('Excel satış YÜKSEK → güncellenir', () {
+      final k = ExcelUrunBirlestirici.fiyatKarari(mevcut: mevcut, satisFiyat: 12.5);
+      expect(k.satis, 12.5);
+      expect(k.dusukFiyatKorundu, isFalse);
+    });
+
+    test('Excel satış DÜŞÜK → dokunulmaz, sayılır', () {
+      final k = ExcelUrunBirlestirici.fiyatKarari(mevcut: mevcut, satisFiyat: 8);
+      expect(k.satis, 10);
+      expect(k.dusukFiyatKorundu, isTrue);
+    });
+
+    test('Excel satış EŞİT (kuruş altı fark dahil) → dokunulmaz, düşük sayılmaz', () {
+      final k = ExcelUrunBirlestirici.fiyatKarari(mevcut: mevcut, satisFiyat: 10.001);
+      expect(k.satis, 10);
+      expect(k.dusukFiyatKorundu, isFalse);
+    });
+
+    test('alış sütunu yok → alışa dokunulmaz (null)', () {
+      final k = ExcelUrunBirlestirici.fiyatKarari(mevcut: mevcut, satisFiyat: 11);
+      expect(k.alis, isNull);
+      expect(k.alisKdvDahil, isNull);
+    });
+
+    test('alış (KDV hariç) YÜKSEK → hariç + dahil BİRLİKTE güncellenir', () {
+      final k = ExcelUrunBirlestirici.fiyatKarari(
+          mevcut: mevcut, satisFiyat: 10, alisFiyat: 11, alisFiyatKdvDahil: 13.2);
+      expect(k.alis, 11);
+      expect(k.alisKdvDahil, 13.2);
+      expect(k.satis, 10);
+    });
+
+    test('alış DÜŞÜK → ikisine de dokunulmaz, sayılır', () {
+      final k = ExcelUrunBirlestirici.fiyatKarari(
+          mevcut: mevcut, satisFiyat: 10, alisFiyat: 8, alisFiyatKdvDahil: 9.6);
+      expect(k.alis, isNull);
+      expect(k.alisKdvDahil, isNull);
+      expect(k.dusukFiyatKorundu, isTrue);
+    });
+
+    test('alış KDV dahil sütunu esas: dahil YÜKSEK → güncellenir', () {
+      final k = ExcelUrunBirlestirici.fiyatKarari(
+          mevcut: mevcut,
+          satisFiyat: 10,
+          alisFiyat: 10.5,
+          alisFiyatKdvDahil: 12.6,
+          alisKdvDahilEsas: true);
+      expect(k.alis, 10.5);
+      expect(k.alisKdvDahil, 12.6);
+    });
+
+    test('alış hücresi boş/0 → mevcut alış korunur, "düşük" sayılmaz', () {
+      final k = ExcelUrunBirlestirici.fiyatKarari(
+          mevcut: mevcut, satisFiyat: 10, alisFiyat: 0, alisFiyatKdvDahil: 0);
+      expect(k.alis, isNull);
+      expect(k.alisKdvDahil, isNull);
+      expect(k.dusukFiyatKorundu, isFalse);
+    });
+
+    test('alış korunur ama KDV oranı değişti → dahil, korunan hariçten yeni oranla', () {
+      final k = ExcelUrunBirlestirici.fiyatKarari(
+          mevcut: mevcut,
+          satisFiyat: 10,
+          alisFiyat: 9,
+          alisFiyatKdvDahil: 9.9,
+          yeniKdvOran: 10);
+      expect(k.alis, 10, reason: 'maliyet (KDV hariç) aynı kalır');
+      expect(k.alisKdvDahil, 11.0);
+    });
+
+    test('satış + alış ikisi de yüksek → ikisi de güncellenir', () {
+      final k = ExcelUrunBirlestirici.fiyatKarari(
+          mevcut: mevcut, satisFiyat: 15, alisFiyat: 12, alisFiyatKdvDahil: 14.4);
+      expect(k.satis, 15);
+      expect(k.alis, 12);
+      expect(k.alisKdvDahil, 14.4);
+      expect(k.dusukFiyatKorundu, isFalse);
+    });
+
+    test('mevcut fiyat 0 (hiç girilmemiş) → Excel fiyatı yazılır', () {
+      const sifir = UrunModel(id: 2, urunAdi: 'B', birimAdi: 'Adet', satisFiyati: 0);
+      final k = ExcelUrunBirlestirici.fiyatKarari(
+          mevcut: sifir, satisFiyat: 5, alisFiyat: 3, alisFiyatKdvDahil: 3.6);
+      expect(k.satis, 5);
+      expect(k.alis, 3);
+      expect(k.alisKdvDahil, 3.6);
+    });
+  });
 }

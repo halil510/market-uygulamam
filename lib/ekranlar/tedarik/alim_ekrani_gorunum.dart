@@ -141,6 +141,16 @@ extension _AlimGorunum on _AlimEkraniState {
                       labelText: 'Miktar (${k.urun.birimAdi})',
                       border: const OutlineInputBorder(),
                       isDense: true,
+                      // Canlı terazi açık + ürün KG/GRAM → "Teraziden al".
+                      suffixIcon: TeraziAlDugmesi.gosterilsin(k.urun.birimAdi)
+                          ? TeraziAlDugmesi(
+                              birimAdi: k.urun.birimAdi,
+                              ctrl: k.miktarCtrl,
+                              onDoldu: () {
+                                final m = ParaUtils.sayiCoz(k.miktarCtrl.text) ?? 0;
+                                if (m > 0) setState(() => k.miktar = m);
+                              })
+                          : null,
                     ),
                     onChanged: (v) {
                       final m = ParaUtils.sayiCoz(v) ?? 0;

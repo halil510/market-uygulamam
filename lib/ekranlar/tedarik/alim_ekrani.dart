@@ -17,6 +17,8 @@ import '../../modeller/cari_model.dart';
 import '../../modeller/banka_hesap_model.dart';
 import '../../servisler/bildirim_servisi.dart';
 import '../../servisler/barkod_servisi.dart';
+import '../../cekirdek/utils/terazi_yardimci.dart';
+import '../../widgetlar/terazi/terazi_al_dugmesi.dart';
 import '../../servisler/alim_islem_servisi.dart';
 import '../../uygulama/tema/uygulama_temasi.dart';
 import '../../tasarim_sistemi/tasarim_sistemi.dart';
@@ -40,12 +42,14 @@ class _AlimKalem {
   late final TextEditingController sktCtrl;
 
   _AlimKalem({required this.urun, required this.miktar, required this.alisFiyat}) {
-    miktarCtrl = TextEditingController(
-        text: miktar % 1 == 0 ? miktar.toStringAsFixed(0) : miktar.toStringAsFixed(3));
+    miktarCtrl = TextEditingController(text: miktarMetni(miktar));
     fiyatCtrl  = TextEditingController(text: alisFiyat.toStringAsFixed(2).replaceAll('.', ','));
     lotNoCtrl  = TextEditingController();
     sktCtrl    = TextEditingController();
   }
+  static String miktarMetni(double m) =>
+      m % 1 == 0 ? m.toStringAsFixed(0) : m.toStringAsFixed(3);
+
   void dispose() {
     miktarCtrl.dispose();
     fiyatCtrl.dispose();
@@ -234,14 +238,28 @@ class _AlimEkraniState extends ConsumerState<AlimEkrani> {
     if (!mounted) return;
 
     // GS1-TR tartım kontrolü
+    // Ürün kodu "00123" / "123" — satış ve iade ile AYNI kural.
     final tartim = BarkodServisi.tartimBarkodCoz(barkod);
     if (tartim != null) {
-      var urun = await _urunDepo.barkodlaGetir(tartim.urunKodu);
+      final urun = await _urunDepo.teraziUrunuGetir(tartim.urunKodu);
       if (!mounted) return;
-      urun ??= await _urunDepo.barkodlaGetir(
-          tartim.urunKodu.replaceAll(RegExp(r'^0+'), ''));
-      if (urun != null && mounted) {
-        _urunEkle(urun, miktar: tartim.miktarKg);
+      if (urun != null) {
+        // KG → 0,450; GRAM → 450. Birim ağırlık değilse kg eklenir ama
+        // kullanıcı uyarılır (alım listesinde miktar düzeltilebilir).
+        // Fiyatlı etikette ağırlık = etiket tutarı ÷ ürünün kg satış fiyatı.
+        final gram = tartim.gramHesapla(urun.indirimliFiyat);
+        if (gram == null) {
+          BildirimServisi.hata(context,
+              '${urun.urunAdi}: satış fiyatı yok — fiyatlı etiketten ağırlık hesaplanamadı');
+          return;
+        }
+        final miktar = teraziMiktari(urun.birimAdi, gram);
+        _urunEkle(urun, miktar: miktar ?? miktarYuvarla(gram / 1000.0));
+        if (miktar == null) {
+          BildirimServisi.uyari(context,
+              '${urun.urunAdi}: birimi "${urun.birimAdi}" ama terazi '
+              '${(gram / 1000.0).toStringAsFixed(3)} kg diyor — miktarı kontrol edin');
+        }
         return;
       }
     }
@@ -266,7 +284,11 @@ class _AlimEkraniState extends ConsumerState<AlimEkrani> {
     setState(() {
       final idx = _kalemler.indexWhere((k) => k.urun.id == urun.id);
       if (idx != -1) {
-        _kalemler[idx].miktar += miktar;
+        final k = _kalemler[idx];
+        k.miktar = miktarYuvarla(k.miktar + miktar);
+        // 🔴 DÜZELTME (2026-11-26): kutu güncellenmiyordu — ekranda "1",
+        // kaydedilen 2 oluyordu.
+        k.miktarCtrl.text = _AlimKalem.miktarMetni(k.miktar);
       } else {
         _kalemler.add(_AlimKalem(
             urun: urun,

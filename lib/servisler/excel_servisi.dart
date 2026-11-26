@@ -53,6 +53,9 @@ class IceriAktarSonuc {
   final List<String> hatalar;
   final int toplam;
   final int indirimliKaydedilen; // otomatikIndirim=true kaydedilen ürün sayısı
+  /// Excel'deki fiyatı mevcut fiyattan DÜŞÜK olduğu için fiyatına
+  /// dokunulmayan ürün sayısı (fiyat yalnız artar kuralı).
+  final int dusukFiyatKorunan;
 
   const IceriAktarSonuc({
     required this.eklenen,
@@ -61,6 +64,7 @@ class IceriAktarSonuc {
     required this.hatalar,
     required this.toplam,
     this.indirimliKaydedilen = 0,
+    this.dusukFiyatKorunan = 0,
   });
 
   int get basarili => eklenen + guncellenen;
@@ -426,10 +430,15 @@ class ExcelServisi {
     final netAlisFiyatIndex    = _findColumn(kolonlar, 'netAlisFiyat');
 
     final depo = UrunDeposu();
-    int eklenen = 0, guncellenen = 0, hatali = 0, indirimliKaydedilen = 0;
+    int eklenen = 0, guncellenen = 0, hatali = 0, indirimliKaydedilen = 0, dusukFiyatKorunan = 0;
     final List<String> hataListesi = [];
     final int toplamSatir = sheet.rows.length - 1;
     final bekleyenSatirlar = <({UrunModel urun, int? mevcutId})>[];
+    // Aynı mevcut ürün dosyada birden çok satırda geçerse: mevcutId → bekleyen
+    // satır sırası. Sonraki satır, ÖNCEKİ satırın sonucuyla karşılaştırılır ve
+    // onun yerine geçer (fiyat yalnız artar kuralı dosya içinde de geçerli:
+    // 15 sonra 12 gelirse 15 kalır).
+    final bekleyenSira = <int, int>{};
 
     for (int i = 1; i < sheet.rows.length; i++) {
       if (onProgress != null && i % 5 == 0) {
@@ -520,6 +529,55 @@ class ExcelServisi {
         final netAlisFiyatVal    = netAlisFiyatIndex != -1 ? _getCellDouble(row[netAlisFiyatIndex]) ?? 0.0 : 0.0;
         final eskiFiyatTarih     = eskiFiyatTarihStr.isNotEmpty ? excelTarihAyristir(eskiFiyatTarihStr) : null;
 
+        // Mevcut ürünü bul — GÜNCELLEME mi (aşağıdaki kritik düzeltmeye
+        // bkz.), yoksa YENİ KAYIT mı olduğunu bilmemiz, satırı nasıl
+        // kuracağımızı belirliyor. (İndirim hesabından ÖNCE: indirim,
+        // fiyat-yalnız-artar kuralından sonra GEÇERLİ satış fiyatıyla
+        // hesaplanmalı.)
+        UrunModel? mevcut;
+        final aranacakBarkod = barkod.isNotEmpty ? barkod : kod;
+        if (aranacakBarkod.isNotEmpty) {
+          mevcut = await depo.barkodlaGetirPasifDahil(aranacakBarkod);
+        }
+        if (mevcut == null && kod.isNotEmpty) {
+          mevcut = await depo.kodlaGetir(kod);
+        }
+        final oncekiSira = mevcut?.id == null ? null : bekleyenSira[mevcut!.id!];
+        if (oncekiSira != null) mevcut = bekleyenSatirlar[oncekiSira].urun;
+
+        // 🔴 FİYAT YALNIZ ARTAR (2026-11-24 kullanıcı kuralı): mevcut
+        // üründe satış ve alış (KDV hariç + dahil) Excel'deki değer
+        // YÜKSEKSE güncellenir, düşük/eşit/boşsa dokunulmaz. Bkz.
+        // ExcelUrunBirlestirici.fiyatKarari.
+        final alisSutunuVar = alisFiyatIndex != -1 || alisFiyatKdvDahilIndex != -1;
+        final ExcelFiyatKarari? fiyatKarari;
+        if (mevcut != null) {
+          // 🔴 DERİN DENETİM (2026-11-09, #51): KDV sütunu yokken alış
+          // fiyatı ürünün KENDİ KDV'si yerine varsayılan %18 ile
+          // çevriliyordu (yanlış KDV hariç/dahil alış). Mevcut ürünün oranı
+          // kullanılır.
+          if (kdvIndex == -1) {
+            final oran = mevcut.alisKdvOran > 0 ? mevcut.alisKdvOran : UrunModel.kdvOranCoz(mevcut.kdvOran);
+            if (alisFiyatKdvDahilIndex != -1 && alisFiyatKdvDahil > 0) {
+              alisFiyat = ParaUtils.yuvarla(ParaUtils.kdvHaricFiyat(alisFiyatKdvDahil, oran));
+            } else if (alisFiyatIndex != -1 && alisFiyat > 0) {
+              alisFiyatKdvDahil = ParaUtils.yuvarla(ParaUtils.kdvDahilFiyat(alisFiyat, oran));
+            }
+          }
+          fiyatKarari = ExcelUrunBirlestirici.fiyatKarari(
+            mevcut: mevcut,
+            satisFiyat: satisFiyat,
+            alisFiyat: alisSutunuVar ? alisFiyat : null,
+            alisFiyatKdvDahil: alisSutunuVar ? alisFiyatKdvDahil : null,
+            alisKdvDahilEsas: alisKdvliVal != null && alisKdvliVal > 0,
+            yeniKdvOran: kdvIndex != -1 ? kdvOran : null,
+          );
+          if (fiyatKarari.dusukFiyatKorundu) dusukFiyatKorunan++;
+        } else {
+          fiyatKarari = null;
+        }
+        final gecerliSatis = fiyatKarari?.satis ?? satisFiyat;
+
         // İndirimOranı hesapla (sadece Excel'de indirimle ilgili EN AZ
         // bir sütun varsa — bkz. aşağıdaki GÜNCELLEME notu):
         // - Excel'de oran varsa kullan
@@ -529,9 +587,9 @@ class ExcelServisi {
         if (indirimVarMi) {
           if (indirimOraniVal > 0) {
             finalIndirimOrani = indirimOraniVal;
-          } else if (indirimliFiyatVal > 0 && satisFiyat > 0 && indirimliFiyatVal < satisFiyat) {
+          } else if (indirimliFiyatVal > 0 && gecerliSatis > 0 && indirimliFiyatVal < gecerliSatis) {
             // İndirimli fiyattan oranı hesapla
-            finalIndirimOrani = ((satisFiyat - indirimliFiyatVal) / satisFiyat) * 100;
+            finalIndirimOrani = ((gecerliSatis - indirimliFiyatVal) / gecerliSatis) * 100;
           }
         }
         final otomatikInd = finalIndirimOrani > 0;
@@ -550,20 +608,8 @@ class ExcelServisi {
         final aktifRaw = aktifIndex != -1 ? _getCellValue(row[aktifIndex]) : '';
         final marka = markaIndex != -1 ? _getCellValue(row[markaIndex]) : '';
 
-        // Mevcut ürünü bul — GÜNCELLEME mi (aşağıdaki kritik düzeltmeye
-        // bkz.), yoksa YENİ KAYIT mı olduğunu bilmemiz, satırı nasıl
-        // kuracağımızı belirliyor.
-        UrunModel? mevcut;
-        final aranacakBarkod = barkod.isNotEmpty ? barkod : kod;
-        if (aranacakBarkod.isNotEmpty) {
-          mevcut = await depo.barkodlaGetirPasifDahil(aranacakBarkod);
-        }
-        if (mevcut == null && kod.isNotEmpty) {
-          mevcut = await depo.kodlaGetir(kod);
-        }
-
         final UrunModel urun;
-        if (mevcut != null) {
+        if (mevcut != null && fiyatKarari != null) {
           // 🔴🔴🔴 KRİTİK KÖK NEDEN DÜZELTMESİ (ürün kaydı derin
           // analizi — kullanıcı isteği: "ürün kaydını detaylı incele,
           // excel içeri alma sıkıntısız olsun"): ÖNCEDEN bu GÜNCELLEME
@@ -593,22 +639,11 @@ class ExcelServisi {
           // global_id ve qr_menude dahil (bu ikisi hiç parametre
           // olarak verilmiyor, copyWith otomatik olarak mevcut kaydın
           // değerini korur).
-          // 🔴 DERİN DENETİM (2026-11-09, #51): KDV sütunu yokken alış
-          // fiyatı ürünün KENDİ KDV'si yerine varsayılan %18 ile
-          // çevriliyordu (yanlış KDV hariç/dahil alış). Mevcut ürünün oranı
-          // kullanılır.
-          if (kdvIndex == -1) {
-            final oran = mevcut.alisKdvOran > 0 ? mevcut.alisKdvOran : UrunModel.kdvOranCoz(mevcut.kdvOran);
-            if (alisFiyatKdvDahilIndex != -1 && alisFiyatKdvDahil > 0) {
-              alisFiyat = ParaUtils.yuvarla(ParaUtils.kdvHaricFiyat(alisFiyatKdvDahil, oran));
-            } else if (alisFiyatIndex != -1 && alisFiyat > 0) {
-              alisFiyatKdvDahil = ParaUtils.yuvarla(ParaUtils.kdvDahilFiyat(alisFiyat, oran));
-            }
-          }
+          // Fiyatlar: fiyatKarari (yalnız artar) — alış null = dokunma.
           urun = ExcelUrunBirlestirici.guncellemeIcinBirlestir(
             mevcut: mevcut,
             urunAdi: urunAdi,
-            satisFiyat: satisFiyat,
+            satisFiyat: fiyatKarari.satis,
             kod: gercekKod.isNotEmpty ? gercekKod : null,
             barkod: barkod.isNotEmpty ? barkod : (kod.isNotEmpty ? kod : null),
             barkodlar: barkodlarIndex != -1
@@ -617,8 +652,8 @@ class ExcelServisi {
                     : null)
                 : null,
             birim: birim.isNotEmpty ? birim : null,
-            alisFiyat: (alisFiyatIndex != -1 || alisFiyatKdvDahilIndex != -1) ? alisFiyat : null,
-            alisFiyatKdvDahil: (alisFiyatIndex != -1 || alisFiyatKdvDahilIndex != -1) ? alisFiyatKdvDahil : null,
+            alisFiyat: fiyatKarari.alis,
+            alisFiyatKdvDahil: fiyatKarari.alisKdvDahil,
             stok: stokIndex != -1 ? stok : null,
             kdvOran: kdvIndex != -1 ? kdvOran : null,
             anaGrup: kategori.isNotEmpty ? kategori : null,
@@ -737,7 +772,13 @@ class ExcelServisi {
         // veritabanı işlemi). Artık sadece LİSTEYE ekleniyor, gerçek
         // veritabanı yazma işlemi döngü BİTTİKTEN SONRA TEK bir
         // transaction içinde topluca yapılıyor — büyük bir hız artışı.
-        bekleyenSatirlar.add((urun: urun, mevcutId: mevcut?.id));
+        final satir = (urun: urun, mevcutId: mevcut?.id);
+        if (oncekiSira != null) {
+          bekleyenSatirlar[oncekiSira] = satir;
+        } else {
+          if (mevcut?.id != null) bekleyenSira[mevcut!.id!] = bekleyenSatirlar.length;
+          bekleyenSatirlar.add(satir);
+        }
       } catch (e) {
         hatali++;
         hataListesi.add('Satır ${i + 1}: $e');
@@ -766,6 +807,7 @@ class ExcelServisi {
       hatalar: hataListesi,
       toplam: toplamSatir,
       indirimliKaydedilen: indirimliKaydedilen,
+      dusukFiyatKorunan: dusukFiyatKorunan,
     );
   }
 }

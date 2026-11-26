@@ -8,74 +8,73 @@ part of 'urun_ekle_ekrani.dart';
 
 extension _UrunEkleAiSesExt on _UrunEkleEkraniState {
   // ---- FATURA ÜRÜN SEÇİM DİALOGU ----
-  Future<List<Map<String, dynamic>>> _faturaUrunSecDialog(
-      List<Map<String, dynamic>> urunler) async {
-    final Set<int> seciliIndeksler = {};
-    return await showDialog<List<Map<String, dynamic>>>(
+  // Bu ekran TEK ürün kaydeder. ÖNCEDEN çoklu seçim kutuları vardı ("3 Ürün
+  // Ekle") ama yalnız ilki forma yükleniyor, diğerleri sessizce
+  // kayboluyordu. Artık satıra dokunmak o ürünü seçer. Liste alış fiyatını
+  // (KDV hariç) gösterir — önceden fiyat hiç görünmüyordu ("-").
+  Future<Map<String, dynamic>?> _faturaUrunSecDialog(
+      List<Map<String, dynamic>> urunler) {
+    String fiyat(Object? v) =>
+        v is num && v > 0 ? '${ParaUtils.formatla(v.toDouble())} (KDV hariç)' : '-';
+    String miktar(Map<String, dynamic> u) {
+      final m = u['miktar'];
+      if (m is! num || m <= 0) return '';
+      final mm = m == m.roundToDouble() ? m.toStringAsFixed(0) : m.toString();
+      return '  •  $mm ${u['birim_adi'] ?? ''}'.trimRight();
+    }
+    return showDialog<Map<String, dynamic>>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setState) => AlertDialog(
-          title: const Text('Faturadaki Ürünler'),
-          content: SizedBox(
-            width: double.maxFinite,
-            height: 300,
-            child: ListView.builder(
-              itemCount: urunler.length,
-              itemBuilder: (_, i) {
-                final u = urunler[i];
-                final secili = seciliIndeksler.contains(i);
-                return CheckboxListTile(
-                  value: secili,
-                  onChanged: (v) {
-                    setState(() {
-                      if (v == true) {
-                        seciliIndeksler.add(i);
-                      } else {
-                        seciliIndeksler.remove(i);
-                      }
-                    });
-                  },
-                  title: Text(u['urun_adi'] ?? ''),
-                  subtitle: Text('Fiyat: ${u['birim_fiyat'] ?? '-'}  KDV: %${u['kdv_orani'] ?? 18}'),
-                );
-              },
-            ),
+      builder: (ctx) => AlertDialog(
+        title: const Text('Forma yüklenecek ürünü seçin'),
+        content: SizedBox(
+          width: double.maxFinite,
+          height: 320,
+          child: ListView.separated(
+            itemCount: urunler.length,
+            separatorBuilder: (_, _) => const Divider(height: 1),
+            itemBuilder: (_, i) {
+              final u = urunler[i];
+              final ad = (u['urun_adi']?.toString().trim().isNotEmpty ?? false)
+                  ? u['urun_adi'].toString()
+                  : '(adı okunamadı)';
+              final kdv = u['kdv_orani'] is num && (u['kdv_orani'] as num) > 0
+                  ? '  •  KDV %${(u['kdv_orani'] as num).toStringAsFixed(0)}'
+                  : '';
+              return ListTile(
+                dense: true,
+                title: Text(ad),
+                subtitle: Text('Alış: ${fiyat(u['alis_fiyat'])}$kdv${miktar(u)}'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.pop(ctx, u),
+              );
+            },
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, []),
-              child: const Text('İptal'),
-            ),
-            FilledButton(
-              onPressed: () {
-                final secilenUrunler = seciliIndeksler.map((i) => urunler[i]).toList();
-                Navigator.pop(ctx, secilenUrunler);
-              },
-              child: Text('${seciliIndeksler.length} Ürün Ekle'),
-            ),
-          ],
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('İptal'),
+          ),
+        ],
       ),
-    ) ?? [];
+    );
   }
 
-  // ---- AI ÖNERİ BUTONLARI ----
+  // ---- GRUP ÖNER (düğme + sesli "grup öner") ----
+  // Önce mağazanın kendi benzer ürünleri (AI'sız); bulunamazsa AI.
   Future<void> _aiGrupOner() async {
     final ad = _c['urunAdi']?.text.trim();
     if (ad == null || ad.isEmpty) {
       BildirimServisi.uyari(context, 'Önce ürün adını girin.');
       return;
     }
-    final cevap = await _ai.urunKategoriOner(ad);
-    if (cevap.containsKey('ana_grup')) {
-      if (!mounted) return;
-      setState(() {
-        _anaGrup = cevap['ana_grup'];
-        _aiDoldurulanAlanlar.add('ana_grup');
-      });
-      if (mounted) BildirimServisi.basari(context, 'Grup önerisi: $_anaGrup');
+    final yazilan = await _oneriUygula(ad, aiIle: true, zorla: true);
+    if (!mounted) return;
+    setState(() {});
+    if (yazilan.isEmpty) {
+      BildirimServisi.uyari(context, 'Grup önerilemedi — grubu listeden seçin.');
     } else {
-      if (mounted) BildirimServisi.uyari(context, 'Grup önerisi alınamadı.');
+      BildirimServisi.basari(context, 'Öneri: ${yazilan.join(' • ')}');
     }
   }
 
@@ -339,7 +338,7 @@ extension _UrunEkleAiSesExt on _UrunEkleEkraniState {
     if (cevap['alan1'] != null && cevap['alan1']!.isNotEmpty) {
       setState(() {
         _c['marka']?.text = cevap['alan1']!;
-        _aiDoldurulanAlanlar.add('alan1');
+        _aiDoldurulanAlanlar.add('marka');
       });
       BildirimServisi.basari(context, 'Marka önerisi: ${cevap['alan1']}');
     } else {

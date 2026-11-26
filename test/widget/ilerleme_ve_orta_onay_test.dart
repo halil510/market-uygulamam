@@ -73,7 +73,8 @@ void main() {
       p.guncelle(1240, 3000, asama: 'Kaydediliyor', ayrinti: 'Çikolata Gofret');
       await t.pump();
       expect(find.text('1.240 / 3.000 · %41'), findsOneWidget);
-      expect(find.text('Kaydediliyor — Çikolata Gofret'), findsOneWidget);
+      expect(find.text('Kaydediliyor'), findsOneWidget);
+      expect(find.text('Çikolata Gofret'), findsOneWidget);
       final cubuk = t.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator));
       expect(cubuk.value, closeTo(0.4133, 0.001));
 
@@ -81,6 +82,38 @@ void main() {
       await _bekle(t);
       expect(find.text('Ürünler içe alınıyor'), findsNothing);
       expect(find.text('başlat'), findsOneWidget, reason: 'alttaki ekran yerinde kalmalı');
+    });
+
+    testWidgets('uzun / kısa ürün adı ve aşama değişince pencere boyutu DEĞİŞMEZ', (t) async {
+      late IlerlemePenceresi p;
+      await t.pumpWidget(_uygulama((c) => ElevatedButton(
+            onPressed: () => p = IlerlemePenceresi.ac(c,
+                baslik: 'Ürünler içe alınıyor', asama: 'Excel dosyası okunuyor…'),
+            child: const Text('başlat'),
+          )));
+      await t.tap(find.text('başlat'));
+      await _bekle(t);
+      Size boyut() => t.getSize(find.byType(AlertDialog));
+      final ilk = boyut();
+
+      p.guncelle(10, 3000, asama: 'Satırlar kontrol ediliyor');
+      await t.pump();
+      expect(boyut(), ilk);
+
+      p.guncelle(20, 3000, asama: 'Kaydediliyor', ayrinti: 'Su');
+      await t.pump();
+      expect(boyut(), ilk);
+
+      p.guncelle(30, 3000,
+          asama: 'Kaydediliyor',
+          ayrinti: 'ÇOK UZUN ÜRÜN ADI ÇİKOLATALI FINDIKLI KREMALI GOFRET '
+              'AİLE BOYU 12 Lİ PAKET KAMPANYALI SÜPER EKONOMİK 1500 GR');
+      await t.pump();
+      expect(boyut(), ilk);
+      expect(t.takeException(), isNull, reason: 'taşma (overflow) olmamalı');
+
+      p.kapat();
+      await _bekle(t);
     });
 
     testWidgets('geri tuşu pencereyi KAPATMAZ (yarım içe alma olmasın)', (t) async {

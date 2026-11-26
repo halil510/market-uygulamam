@@ -93,6 +93,18 @@ extension UrunDeposuPluSorgu on UrunDeposu {
     return null;
   }
 
+  /// Terazi barkodundaki ürün kodunun (ör. "00123") ürününü bulur: önce
+  /// olduğu gibi, bulunamazsa baştaki sıfırlar atılmış ("123") biçimle.
+  /// Satış, iade ve alım ekranları bunu kullanır — önceden yalnız alım
+  /// sıfırsız kodu deniyordu, kasada aynı ürün "bulunamadı" çıkıyordu.
+  Future<UrunModel?> teraziUrunuGetir(String urunKodu) async {
+    for (final kod in teraziUrunKodAdaylari(urunKodu)) {
+      final urun = await barkodlaGetir(kod);
+      if (urun != null) return urun;
+    }
+    return null;
+  }
+
   Future<UrunModel?> _barkodlaGetirTek(String barkod) async {
     final db = await _d;
     // 1. Tam barkod eşleşmesi

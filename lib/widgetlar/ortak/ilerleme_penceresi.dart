@@ -7,7 +7,8 @@
 //     Ürünler içe alınıyor
 //     ████████████░░░░░░
 //     1.240 / 3.000 · %41
-//     Kaydediliyor — Çikolata Gofret 30g
+//     Kaydediliyor
+//     Çikolata Gofret 30g
 //
 // Kullanım:
 //   final ilerleme = IlerlemePenceresi.ac(context, baslik: 'Ürünler içe alınıyor');
@@ -123,18 +124,30 @@ class _IlerlemeIcerik extends StatelessWidget {
   final ValueNotifier<IlerlemeDurumu> durum;
   const _IlerlemeIcerik({required this.baslik, required this.durum});
 
+  /// Pencerenin SABİT genişliği. (2026-11-24 kullanıcı: "ürün adı büyük olunca
+  /// dialog küçülüp büyüyor".) AlertDialog içeriği kendi genişliğini metne
+  /// göre ayarlıyordu (IntrinsicWidth); her yeni ürün adında pencere titriyordu.
+  /// Artık genişlik ekrana göre bir kez hesaplanır, metin değişince değişmez.
+  static double genislik(double ekranGenisligi) =>
+      (ekranGenisligi - 140).clamp(220.0, 420.0).toDouble();
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final ekran = MediaQuery.sizeOf(context).width;
     return AlertDialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       contentPadding: const EdgeInsets.fromLTRB(24, 22, 24, 22),
-      content: ConstrainedBox(
-        constraints: const BoxConstraints(minWidth: 280, maxWidth: 380),
+      content: SizedBox(
+        key: const ValueKey('ilerleme_icerik'),
+        width: genislik(ekran),
         child: ValueListenableBuilder<IlerlemeDurumu>(
           valueListenable: durum,
           builder: (context, d, _) {
             final oran = d.oran;
+            final ayrinti = d.ayrinti ?? '';
+            // Yükseklik de sabit: her satır HER ZAMAN çizilir (boşsa tek
+            // boşlukla), metinler tek satır + "…" ile kesilir.
             return Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -144,6 +157,8 @@ class _IlerlemeIcerik extends StatelessWidget {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(baslik,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
                   ),
                 ]),
@@ -157,27 +172,30 @@ class _IlerlemeIcerik extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 10),
-                if (oran != null)
-                  Text(d.sayiMetni,
-                      key: const ValueKey('ilerleme_sayi'),
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          fontFeatures: [FontFeature.tabularFigures()])),
-                if (d.asama != null) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    d.ayrinti == null || d.ayrinti!.isEmpty
-                        ? d.asama!
-                        : '${d.asama} — ${d.ayrinti}',
+                Text(oran == null ? ' ' : d.sayiMetni,
+                    key: oran == null ? null : const ValueKey('ilerleme_sayi'),
                     textAlign: TextAlign.center,
-                    maxLines: 2,
+                    maxLines: 1,
+                    style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: [FontFeature.tabularFigures()])),
+                const SizedBox(height: 4),
+                Text(d.asama ?? ' ',
+                    key: const ValueKey('ilerleme_asama'),
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
-                  ),
-                ],
-                const SizedBox(height: 6),
+                    style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant)),
+                const SizedBox(height: 2),
+                Text(ayrinti.isEmpty ? ' ' : ayrinti,
+                    key: const ValueKey('ilerleme_ayrinti'),
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontSize: 13, fontWeight: FontWeight.w600, color: cs.onSurface)),
+                const SizedBox(height: 8),
                 Text('Lütfen bekleyin, işlem bitince pencere kendiliğinden kapanır.',
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant.withValues(alpha: 0.8))),

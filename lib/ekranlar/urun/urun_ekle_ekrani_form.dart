@@ -142,6 +142,7 @@ extension _UrunEkleFormExt on _UrunEkleEkraniState {
           _anaGruplar = anaGruplar;
           _alan1lar   = alan1lar;
           _altGruplar = altGruplar;
+          _tumUrunler = urunler;
           if (!birimler.contains(_birim) && birimler.isNotEmpty) _birim = birimler.first;
           _dropdownlarYuklendi = true;
         });
@@ -205,6 +206,9 @@ extension _UrunEkleFormExt on _UrunEkleEkraniState {
       _mevcutResimYolu = u.resimYolu;
       _secilenResim = File(u.resimYolu!);
     }
+    // Düzenlenen ürünün birimi/KDV'si bilinçli seçimdir — öneri üstüne yazmaz.
+    _birimElle = true;
+    _kdvElle = true;
     _dolduruluyor = false;
   }
 
@@ -391,65 +395,331 @@ extension _UrunEkleFormExt on _UrunEkleEkraniState {
     }
   }
 
+  // ==========================================================================
+  // ÜRÜN DOLDURMA (AI'lı ve AI'sız) — 2026-11-26 derin denetim
+  // ==========================================================================
+  // ÖNCEDEN 4 ayrı yerde (ürün fotoğrafı / kamera / barkod / fatura) kopya
+  // kod vardı ve şu hatalar oluyordu:
+  //  • Faturadaki birim fiyat (tedarikçi ALIŞ fiyatı, KDV hariç) SATIŞ
+  //    fiyatına yazılıyordu → ürün maliyetine satılabiliyordu.
+  //  • Faturada kod yoksa okutulmuş barkod '' ile siliniyordu; kod varsa
+  //    tedarikçinin stok kodu barkod diye yazılıyordu.
+  //  • KDV "18.0" diye yazılıyor, ekrandaki KDV kutusu ise eski oranda
+  //    kalıyordu (ürün KDV'si ile görünen farklı); KDV yoksa sessizce %18.
+  //  • Birim tanımlı birimlerle eşlenmiyordu ("Adet" ↔ "ADET").
+  //  • Marka "Alan 1"e yazılıyordu (Excel ve sesli komut "Marka"ya yazar).
+  //  • AI yokken grup önerisi neredeyse her ürüne "Diğer" diyordu.
+  // Artık hepsi tek yoldan, aşağıdaki kurallarla yazılır.
+
+  String? _metin(Object? v) {
+    final t = v?.toString().trim() ?? '';
+    return (t.isEmpty || t.toLowerCase() == 'null') ? null : t;
+  }
+
+  bool _bosAlan(String k) => (_c[k]?.text.trim() ?? '').isEmpty;
+
+  /// Mağazanın kayıtlı yazımını kullan ("süt ürünleri" → "Süt Ürünleri").
+  String _listedekiYazim(String v, List<String> liste) {
+    final n = aramaNormalize(v);
+    for (final g in liste) {
+      if (aramaNormalize(g) == n) return g;
+    }
+    return v;
+  }
+
+  /// Ürün KDV'si ile ekrandaki KDV kutusunu BİRLİKTE yazar (yalnız geçerli oran).
+  bool _kdvUygula(num? oran) {
+    final s = kdvMetni(oran);
+    if (s == null) return false;
+    _kdvOran = s;
+    _alisKdvOran = s;
+    _c['alisKdvOran']?.text = s; // dinleyici KDV dahil alışı yeniden hesaplar
+    return true;
+  }
+
+  /// Birimi TANIMLI birimlerden birine eşleyip yazar; eşleşmezse yazmaz.
+  String? _birimUygula(String? ham) {
+    final b = birimEsle(
+      ham,
+      _birimler.isNotEmpty
+          ? _birimler
+          : const ['ADET', 'KG', 'GR', 'LİTRE', 'ML', 'PAKET', 'KOLİ', 'METRE'],
+    );
+    if (b == null) return null;
+    _birim = b;
+    _kgModu = b == 'KG' || b == 'GR' || b == 'LİTRE' || b == 'ML';
+    return b;
+  }
+
+  static String _sayiMetni(double v) =>
+      v.toStringAsFixed(3).replaceFirst(RegExp(r'\.?0+$'), '');
+
+  /// AI / fatura bilgisini forma yazar. Kurallar (sıfır hata):
+  ///  • Boş / 0 / null değer hiçbir alanı SİLMEZ.
+  ///  • [sadeceBos]: kullanıcının doldurduğu alanların üstüne yazılmaz.
+  ///  • Fiyat yalnız [alisAl] ise ve ALIŞ (KDV hariç) alanına yazılır —
+  ///    satış fiyatına ASLA yazılmaz, onu kullanıcı belirler.
+  ///  • Barkod yalnız geçerli EAN/UPC ise, barkod kutusu boşsa ve başka bir
+  ///    ürüne kayıtlı değilse yazılır.
+  ///  • KDV yalnız geçerli oranlardan, birim yalnız tanımlı birimlerden.
+  Future<({List<String> yazilan, List<String> uyari})> _aiBilgiUygula(
+    Map<String, dynamic> b, {
+    required bool sadeceBos,
+    bool alisAl = false,
+  }) async {
+    final yazilan = <String>[];
+    final uyari = <String>[];
+
+    // Barkod (veritabanı denetimi önce — await)
+    final kodHam = _metin(b['barkod']) ?? _metin(b['kod']);
+    String? yeniBarkod;
+    if (kodHam != null && _bosAlan('barkod')) {
+      final rakam = kodHam.replaceAll(RegExp(r'\s'), '');
+      if (gtinGecerli(rakam)) {
+        final sahibi = await _depo.barkodlaGetirPasifDahil(rakam);
+        if (sahibi != null && sahibi.id != widget.duzenlenecekUrun?.id) {
+          uyari.add('Barkod $rakam zaten "${sahibi.urunAdi}" ürününde kayıtlı — yazılmadı');
+        } else {
+          yeniBarkod = rakam;
+        }
+      } else {
+        uyari.add('Faturadaki kod "$kodHam" barkod değil (stok kodu) — barkod kutusuna yazılmadı');
+      }
+    }
+    if (!mounted) return (yazilan: yazilan, uyari: uyari);
+
+    if (!sadeceBos) _aiDoldurulanAlanlar.clear();
+
+    final ad = _metin(b['urun_adi']);
+    if (ad != null && (!sadeceBos || _bosAlan('urunAdi'))) {
+      _urunAdiGuncelle(ad);
+      yazilan.add('Ad');
+    }
+
+    final ana = _metin(b['ana_grup']);
+    if (ana != null && aramaNormalize(ana) != 'diger' && (!sadeceBos || _anaGrup == null)) {
+      _anaGrup = _listedekiYazim(ana, _anaGruplar);
+      _aiDoldurulanAlanlar.add('ana_grup');
+      yazilan.add('Grup: $_anaGrup');
+    }
+    final alt = _metin(b['alt_grup']);
+    if (alt != null && (!sadeceBos || _altGrup == null)) {
+      _altGrup = _listedekiYazim(alt, _altGruplar);
+      yazilan.add('Alt grup: $_altGrup');
+    }
+
+    final marka = _metin(b['marka']) ?? _metin(b['alan1']);
+    if (marka != null && _bosAlan('marka')) {
+      _c['marka']?.text = marka;
+      yazilan.add('Marka: $marka');
+    }
+
+    // KDV: 0 "okunamadı" sayılır (AI'ya "emin değilsen 0 bırak" deniyor).
+    final kdv = b['kdv_orani'];
+    if (kdv is num && kdv > 0 && (!sadeceBos || !_kdvElle)) {
+      if (_kdvUygula(kdv)) {
+        yazilan.add('KDV %$_kdvOran');
+      } else {
+        uyari.add('Okunan KDV %$kdv geçersiz — KDV\'yi seçin');
+      }
+    }
+
+    final birimHam = _metin(b['birim_adi']);
+    if (birimHam != null && (!sadeceBos || !_birimElle)) {
+      final bb = _birimUygula(birimHam);
+      if (bb != null) {
+        yazilan.add('Birim: $bb');
+      } else {
+        uyari.add('"$birimHam" birimi tanımlı değil — birimi seçin');
+      }
+    }
+
+    if (alisAl) {
+      final alis = b['alis_fiyat'];
+      if (alis is num && alis > 0 && (!sadeceBos || _bosAlan('alisFiyat'))) {
+        _c['alisFiyat']?.text = _sayiMetni(alis.toDouble());
+        yazilan.add('Alış (KDV hariç): ${ParaUtils.formatla(alis.toDouble())}');
+      }
+    }
+
+    if (yeniBarkod != null) {
+      _c['barkod']!.text = yeniBarkod;
+      yazilan.add('Barkod');
+    }
+    if (_bosAlan('kod') && !_bosAlan('barkod')) {
+      _c['kod']!.text = _c['barkod']!.text.trim();
+    }
+    return (yazilan: yazilan, uyari: uyari);
+  }
+
+  /// Grup / marka / birim / KDV önerisi. Önce mağazanın KENDİ benzer
+  /// ürünleri (AI'sız, internetsiz); grup ya da marka bulunamazsa ve [aiIle]
+  /// ise AI'ya sorulur. [zorla]: kullanıcı açıkça istedi → mevcut grubun
+  /// üstüne yazar. Birim ve KDV yalnız YENİ üründe ve kullanıcı elle
+  /// seçmediyse önerilir.
+  Future<List<String>> _oneriUygula(
+    String ad, {
+    bool aiIle = false,
+    bool zorla = false,
+    bool birimKdv = true,
+  }) async {
+    final yazilan = <String>[];
+    if (ad.trim().isEmpty) return yazilan;
+    final o = UrunOneriMotoru.oner(
+      ad,
+      _tumUrunler,
+      haricId: widget.duzenlenecekUrun?.id,
+    );
+    var ai = const <String, String>{};
+    if (aiIle && (o.anaGrup == null || (o.marka == null && _bosAlan('marka')))) {
+      ai = await _ai.urunKategoriOner(ad);
+      if (!mounted) return yazilan;
+    }
+
+    final ana = o.anaGrup ?? _metin(ai['ana_grup']);
+    if (ana != null && aramaNormalize(ana) != 'diger' && (zorla || _anaGrup == null)) {
+      _anaGrup = _listedekiYazim(ana, _anaGruplar);
+      _aiDoldurulanAlanlar.add('ana_grup');
+      yazilan.add('Grup: $_anaGrup');
+      if (o.anaGrup != null && o.altGrup != null && (zorla || _altGrup == null)) {
+        _altGrup = o.altGrup;
+        yazilan.add('Alt grup: ${o.altGrup}');
+      }
+    }
+
+    final marka = o.marka ?? _metin(ai['alan1']);
+    if (marka != null && _bosAlan('marka')) {
+      _c['marka']?.text = marka;
+      yazilan.add('Marka: $marka');
+    }
+
+    if (birimKdv && widget.duzenlenecekUrun == null) {
+      if (o.birim != null && !_birimElle && o.birim != _birim) {
+        final bb = _birimUygula(o.birim);
+        if (bb != null) yazilan.add('Birim: $bb');
+      }
+      if (o.kdv != null && !_kdvElle && o.kdv != _alisKdvOran) {
+        if (_kdvUygula(num.parse(o.kdv!))) yazilan.add('KDV %${o.kdv}');
+      }
+    }
+    return yazilan;
+  }
+
+  /// Ürün adı kutusundan çıkınca (YENİ üründe): mükerrer ad uyarısı +
+  /// boş grup / marka alanlarına benzer ürünlerden öneri. AI'sız, anında.
+  /// Birim ve KDV burada YAZILMAZ, yalnız hatırlatılır: odak "Kaydet"e
+  /// basılırken de kayar — para/stok etkileyen alan kullanıcı görmeden
+  /// değişip kaydedilmesin.
+  Future<void> _adDegistiOtomatikOner() async {
+    if (widget.duzenlenecekUrun != null || !_dropdownlarYuklendi) return;
+    final ad = _c['urunAdi']?.text.trim() ?? '';
+    if (ad.isEmpty || ad == _sonOneriAdi) return;
+    _sonOneriAdi = ad;
+
+    final ayni = UrunOneriMotoru.ayniAdli(ad, _tumUrunler);
+    final yazilan = await _oneriUygula(ad, birimKdv: false);
+    if (!mounted) return;
+    final o = UrunOneriMotoru.oner(ad, _tumUrunler);
+    final ipucu = <String>[
+      if (o.kdv != null && !_kdvElle && o.kdv != _alisKdvOran) 'benzerlerinde KDV %${o.kdv}',
+      if (o.birim != null && !_birimElle && o.birim != _birim) 'birim ${o.birim}',
+    ];
+    setState(() {});
+    if (ayni != null) {
+      BildirimServisi.uyari(
+        context,
+        'Bu adla kayıtlı ürün var: "${ayni.urunAdi}"'
+        '${(ayni.barkod ?? '').isNotEmpty ? ' (barkod ${ayni.barkod})' : ''}. '
+        'Aynı ürünü ikinci kez açmayın.',
+      );
+    } else if (yazilan.isNotEmpty || ipucu.isNotEmpty) {
+      final parcalar = [
+        if (yazilan.isNotEmpty) 'Benzer ürünlerden: ${yazilan.join(' • ')}',
+        if (ipucu.isNotEmpty) 'Kontrol edin: ${ipucu.join(', ')}',
+      ];
+      BildirimServisi.bilgi(context, parcalar.join('. '));
+    }
+  }
+
+  /// Doldurma sonucunu TEK bildirimle gösterir.
+  void _doldurmaSonucu(String kaynak, List<String> yazilan, List<String> uyari) {
+    if (!mounted) return;
+    if (yazilan.isEmpty && uyari.isEmpty) {
+      BildirimServisi.uyari(context, '$kaynak bilgi çıkarılamadı — bilgileri elle girin.');
+      return;
+    }
+    final ozet = yazilan.isEmpty ? '' : '$kaynak dolduruldu: ${yazilan.join(' • ')}.';
+    if (uyari.isNotEmpty) {
+      BildirimServisi.uyari(context, '$ozet ${uyari.join(' • ')}'.trim());
+    } else {
+      BildirimServisi.basari(context, '$ozet Kontrol edin.');
+    }
+  }
+
+  /// AI özellikleri anahtarsız çalışmaz — sessizce "bulunamadı" demek yerine
+  /// nedenini söyle.
+  Future<bool> _aiAnahtariVarMi() async {
+    if (await AiVisionServisi().apiKeyVarMi()) return true;
+    if (mounted) {
+      BildirimServisi.uyari(
+        context,
+        'Bu özellik için Gemini API anahtarı gerekli: sağ üstteki ⋮ menü → '
+        '"API Anahtarını Değiştir".',
+      );
+    }
+    return false;
+  }
+
+  ScaffoldFeatureController<SnackBar, SnackBarClosedReason> _bekleSnack(String metin, int sn) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Row(children: [
+          const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+          const SizedBox(width: 12),
+          Expanded(child: Text(metin)),
+        ]),
+        behavior: SnackBarBehavior.floating,
+        duration: Duration(seconds: sn),
+      ));
+
+  /// Ürün resmi seçilince (ad boşsa) — ambalajdan ad/marka/birim.
+  /// Fiyat ALINMAZ: ambalaj/raf fotoğrafındaki fiyatın alış mı satış mı
+  /// olduğu bilinemez.
   Future<void> _urunFotografindanDoldur(File resim) async {
     if (!mounted) return;
+    // Anahtar yoksa sessiz geç: kullanıcı yalnız resim eklemek istemiş olabilir.
+    if (!await AiVisionServisi().apiKeyVarMi() || !mounted) return;
     final scaffold = ScaffoldMessenger.of(context);
-    final snack = const SnackBar(
-      content: Row(children: [
-        SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
-        SizedBox(width: 12),
-        Expanded(child: Text('Ürün fotoğrafı analiz ediliyor...')),
-      ]),
-      behavior: SnackBarBehavior.floating,
-      duration: Duration(seconds: 15),
-    );
-    scaffold.showSnackBar(snack);
-
+    _bekleSnack('Ürün fotoğrafı analiz ediliyor...', 30);
     final bilgi = await _ai.urunFotografindanBilgiCikar(resim);
     scaffold.removeCurrentSnackBar();
     if (!mounted || bilgi.isEmpty) return;
 
-    _aiDoldurulanAlanlar.clear();
-    if (bilgi['urun_adi'] != null && (bilgi['urun_adi'] as String).isNotEmpty) {
-      _urunAdiGuncelle(bilgi['urun_adi'] as String);
-    }
-    if (bilgi.containsKey('ana_grup') && (bilgi['ana_grup']?.toString().isNotEmpty ?? false)) {
-      _anaGrup = bilgi['ana_grup'] as String?;
-    }
-    if (bilgi.containsKey('alt_grup')) _altGrup = bilgi['alt_grup'] as String?;
-    if (bilgi.containsKey('alan1') && (bilgi['alan1']?.toString().isNotEmpty ?? false)) {
-      _c['alan1']?.text = bilgi['alan1'] as String? ?? '';
-    }
-    // KDV oranı — önceden hiç doldurulmuyordu, AI doğru çıkarsa bile
-    // sessizce atılıyordu. Artık diğer AI-doldurma akışlarıyla (toplu
-    // fatura tarama) tutarlı şekilde form alanına yazılıyor.
-    if (bilgi.containsKey('kdv_orani')) {
-      final kdvDeger = (bilgi['kdv_orani'] as num?)?.toDouble();
-      if (kdvDeger != null && kdvDeger > 0) _kdvOran = kdvDeger.toStringAsFixed(0);
-    }
-    if (bilgi.containsKey('birim_adi') && (bilgi['birim_adi']?.toString().isNotEmpty ?? false)) {
-      _birim = bilgi['birim_adi'] as String? ?? _birim;
-    }
-    if (bilgi.containsKey('alis_fiyat')) {
-      final v = (bilgi['alis_fiyat'] as num?)?.toString();
-      if (v != null && v != '0' && v != '0.0') _c['alisFiyat']?.text = v;
-    }
-    if (bilgi.containsKey('satis_fiyati')) {
-      _c['satisFiyati']?.text = (bilgi['satis_fiyati'] as num?)?.toString() ?? '';
-    }
-    if (bilgi.containsKey('kod') && (bilgi['kod']?.toString().isNotEmpty ?? false)) {
-      if (_c['barkod']!.text.isEmpty) _c['barkod']!.text = bilgi['kod'] as String;
-      if (_c['kod']!.text.isEmpty) _c['kod']!.text = bilgi['kod'] as String;
-    }
-
+    final s = await _aiBilgiUygula(bilgi, sadeceBos: true);
+    if (!mounted) return;
+    final o = await _oneriUygula(_c['urunAdi']?.text.trim() ?? '');
+    if (!mounted) return;
     setState(() {});
-    if (mounted && (bilgi['urun_adi'] != null || bilgi['alan1'] != null)) {
-      BildirimServisi.basari(context, 'Fotoğraftan ürün bilgisi dolduruldu (KDV dahil), kontrol edin.');
-    }
+    _doldurmaSonucu('Fotoğraftan', [...s.yazilan, ...o], s.uyari);
   }
 
-  // ---- KAMERA İLE RESİM ÇEK (AI İLE DOLDUR) ----
+  /// Seçilen fatura satırını forma yazar (fatura KDV'si ve birimi gerçek
+  /// bilgidir → yerel önerinin önüne geçer; grup/marka öneriden gelir).
+  Future<void> _faturaSatiriniUygula(Map<String, dynamic> satir, String kaynak) async {
+    final s = await _aiBilgiUygula(satir, sadeceBos: false, alisAl: true);
+    if (!mounted) return;
+    final o = await _oneriUygula(_c['urunAdi']?.text.trim() ?? '', aiIle: true);
+    if (!mounted) return;
+    setState(() {});
+    _doldurmaSonucu(
+      kaynak,
+      [...s.yazilan, ...o],
+      [...s.uyari, if (_bosAlan('satisFiyati')) 'Satış fiyatını girin'],
+    );
+  }
+
+  // ---- KAMERA İLE FATURA / ÜRÜN OKU (AI) ----
   Future<void> _kameraIleOku() async {
+    if (!await _aiAnahtariVarMi()) return;
     final picker = ImagePicker();
     final XFile? resim = await picker.pickImage(
       source: ImageSource.camera,
@@ -460,17 +730,7 @@ extension _UrunEkleFormExt on _UrunEkleEkraniState {
     if (resim == null || !mounted) return;
 
     final scaffold = ScaffoldMessenger.of(context);
-    final snack = const SnackBar(
-      content: Row(children: [
-        SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
-        SizedBox(width: 12),
-        Expanded(child: Text('Resim işleniyor (OCR/AI)...')),
-      ]),
-      behavior: SnackBarBehavior.floating,
-      duration: Duration(seconds: 20),
-    );
-    scaffold.showSnackBar(snack);
-
+    _bekleSnack('Resim işleniyor (OCR/AI)...', 40);
     final urunler = await _ai.faturaUrunleriCikar(resim);
     scaffold.removeCurrentSnackBar();
 
@@ -479,165 +739,106 @@ extension _UrunEkleFormExt on _UrunEkleEkraniState {
       BildirimServisi.uyari(context, 'Resimden ürün bilgisi çıkarılamadı. Lütfen barkod okumayı deneyin veya manuel girin.');
       return;
     }
-
-    List<Map<String, dynamic>> secilenler;
-    if (urunler.length > 1) {
-      secilenler = await _faturaUrunSecDialog(urunler);
-      if (secilenler.isEmpty) return;
-    } else {
-      secilenler = urunler;
-    }
-
-    final ilk = secilenler.first;
-    final urunAdi = ilk['urun_adi']?.toString() ?? '';
-
-    // AI ile kategori ve marka önerisi al
-    Map<String, String> kategoriOnerisi = {};
-    if (urunAdi.isNotEmpty) {
-      kategoriOnerisi = await _ai.urunKategoriOner(urunAdi);
-    }
-
-    _aiDoldurulanAlanlar.clear();
-    _urunAdiGuncelle(urunAdi);
-
-    // OCR'den gelen değerleri öncelikli kullan, yoksa AI önerisini kullan
-    if (ilk.containsKey('ana_grup') && ilk['ana_grup'].toString().isNotEmpty) {
-      _anaGrup = ilk['ana_grup'] as String?;
-    } else if (kategoriOnerisi.containsKey('ana_grup')) {
-      _anaGrup = kategoriOnerisi['ana_grup'];
-    }
-
-    if (ilk.containsKey('alt_grup')) _altGrup = ilk['alt_grup'] as String?;
-    if (ilk.containsKey('kdv_orani')) _kdvOran = (ilk['kdv_orani'] as num?)?.toString() ?? '18';
-    if (ilk.containsKey('birim_adi')) _birim = ilk['birim_adi'] as String? ?? 'Adet';
-
-    if (ilk.containsKey('alan1') && ilk['alan1'].toString().isNotEmpty) {
-      _c['alan1']?.text = ilk['alan1'] as String? ?? '';
-    } else if (kategoriOnerisi.containsKey('alan1')) {
-      _c['alan1']?.text = kategoriOnerisi['alan1'] ?? '';
-    }
-
-    if (ilk.containsKey('alan2')) _c['alan2']?.text = ilk['alan2'] as String? ?? '';
-    if (ilk.containsKey('alis_fiyat')) {
-      _c['alisFiyat']?.text = (ilk['alis_fiyat'] as num?)?.toString() ?? '';
-    }
-    if (ilk.containsKey('satis_fiyati')) {
-      _c['satisFiyati']?.text = (ilk['satis_fiyati'] as num?)?.toString() ?? '';
-    }
-    if (ilk.containsKey('kod')) {
-      _c['barkod']!.text = ilk['kod'] as String? ?? '';
-    }
-    if (_c['kod']!.text.isEmpty) _c['kod']!.text = _c['barkod']?.text ?? '';
-
-    // 🔴 DÜZELTME (Madde 21 — Para Hesaplamaları denetimi, 2026-09-16):
-    // BURADA ÖNCEDEN, AI 'kdv_dahil_satis: true' dediğinde (yani okuduğu
-    // fiyatın zaten KDV dahil olduğunu bildirdiğinde) o fiyattan KDV
-    // ÇIKARILIP satisFiyati'na öyle yazılıyordu. Ama satisFiyati alanı
-    // GERÇEKTE KDV DAHİL saklanıyor (kullanıcı onayıyla doğrulandı, bkz.
-    // sepet_model.dart baş yorumu) — yani AI zaten doğru (KDV dahil)
-    // fiyatı okumuşken, kod bunu KDV oranı kadar (~%18-20) DÜŞÜRÜP
-    // yanlış kaydediyordu. AI'nin okuduğu KDV dahil fiyat zaten doğru
-    // formatta olduğundan artık hiçbir dönüşüm yapılmıyor.
-
-    if (!mounted) return;   // AI/resim await'leri sonrası
-    setState(() {});
-    BildirimServisi.basari(context, 'Ürün bilgileri resimden dolduruldu, kontrol edin.');
+    final secilen = urunler.length == 1 ? urunler.first : await _faturaUrunSecDialog(urunler);
+    if (secilen == null || !mounted) return;
+    await _faturaSatiriniUygula(secilen, 'Resimden');
   }
 
   // ---- BARKOD TARA ----
   Future<void> _barkodTara() async {
-    final b = await _barkodSrv.barkodTara(context);
-    if (b == null || !mounted) return;
+    final ham = await _barkodSrv.barkodTara(context);
+    final b = ham?.trim() ?? '';
+    if (b.isEmpty || !mounted) return;
 
-    // 1. Önce DB'de ara — pasif (deaktif edilmiş) ürünler dahil: aksi
-    // halde geçici olarak pasifleştirilmiş bir ürünün barkodu okutulunca
-    // "bulunamadı" sanılıp AI'ya soruluyor, kullanıcı formu doldurup
-    // kaydetmeye çalışınca da barkod UNIQUE kısıtına takılıp kafa
-    // karıştırıcı bir hata alıyordu.
+    // 1. Önce DB'de ara — pasif ürünler dahil (pasif ürünün barkodu "boşta"
+    // sanılıp kaydederken UNIQUE hatasına düşülmesin).
     final mevcutUrun = await _depo.barkodlaGetirPasifDahil(b);
+    if (!mounted) return;
     if (mevcutUrun != null) {
-      _doldur(mevcutUrun);
-      if (!mounted) return;
-      setState(() {});
-      BildirimServisi.basari(context, 'Ürün bulundu, form dolduruldu.');
+      if (mevcutUrun.id != null && mevcutUrun.id == widget.duzenlenecekUrun?.id) {
+        BildirimServisi.bilgi(context, 'Bu barkod zaten bu ürüne kayıtlı.');
+        return;
+      }
+      // 🔴 ÖNCEDEN form bu ürünle dolduruluyordu ama ekran YENİ ÜRÜN /
+      // BAŞKA ÜRÜN modunda kalıyordu: kaydet → aynı barkodla ikinci ürün
+      // (UNIQUE hatası) ya da düzenlenen ürünün üstüne başka ürünün
+      // bilgileri yazılıyordu. Artık o ürün kendi düzenleme ekranında açılır.
+      await _kayitliBarkodDiyalogu(mevcutUrun);
       return;
     }
 
-    // 2. Bulunamadı, AI'ya sor
-    if (!mounted) return;   // barkod/DB await'leri sonrası
-    final scaffold = ScaffoldMessenger.of(context);
-    final snack = const SnackBar(
-      content: Row(children: [
-        SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
-        SizedBox(width: 12),
-        Expanded(child: Text('AI ile ürün bilgisi çıkarılıyor...')),
-      ]),
-      behavior: SnackBarBehavior.floating,
-      duration: Duration(seconds: 10),
-    );
-    scaffold.showSnackBar(snack);
+    setState(() {
+      _c['barkod']!.text = b;
+      if (_bosAlan('kod')) _c['kod']!.text = b;
+    });
 
+    // 2. Ad zaten yazılmışsa AI'ya sorulmaz (kullanıcının yazdığı bozulmaz).
+    if (!_bosAlan('urunAdi')) return;
+    if (!await AiVisionServisi().apiKeyVarMi()) {
+      if (mounted) BildirimServisi.bilgi(context, 'Yeni barkod — ürün bilgilerini girin.');
+      return;
+    }
+    if (!mounted) return;
+    final scaffold = ScaffoldMessenger.of(context);
+    _bekleSnack('AI ile ürün bilgisi aranıyor...', 12);
     final bilgi = await _ai.urunBilgisiCikar(b);
     scaffold.removeCurrentSnackBar();
-
     if (!mounted) return;
-    if (bilgi.isNotEmpty && bilgi.containsKey('urun_adi')) {
-      // Formu AI verileriyle doldur
-      _aiDoldurulanAlanlar.clear();
-      _urunAdiGuncelle(bilgi['urun_adi'] ?? '');
-      if (bilgi.containsKey('ana_grup')) _anaGrup = bilgi['ana_grup'] as String?;
-      if (bilgi.containsKey('alt_grup')) _altGrup = bilgi['alt_grup'] as String?;
-      if (bilgi.containsKey('kdv_orani')) _kdvOran = (bilgi['kdv_orani'] as num?)?.toString() ?? '18';
-      if (bilgi.containsKey('birim_adi')) _birim = bilgi['birim_adi'] as String? ?? 'Adet';
-      if (bilgi.containsKey('alan1')) _c['alan1']?.text = bilgi['alan1'] as String? ?? '';
-      if (bilgi.containsKey('alan2')) _c['alan2']?.text = bilgi['alan2'] as String? ?? '';
-      if (bilgi.containsKey('alis_fiyat')) _c['alisFiyat']?.text = (bilgi['alis_fiyat'] as num?)?.toString() ?? '';
-      if (bilgi.containsKey('satis_fiyati')) _c['satisFiyati']?.text = (bilgi['satis_fiyati'] as num?)?.toString() ?? '';
-      // 🔴 DÜZELTME (Madde 21, 2026-09-16): satisFiyati zaten KDV dahil
-      // saklanıyor — AI'nin 'kdv_dahil_satis: true' dediği, zaten doğru
-      // formattaki fiyattan KDV çıkarıp yanlışlıkla düşüren blok
-      // kaldırıldı (bkz. yukarıdaki _faturadanUrunOku'daki aynı düzeltme).
-      _c['barkod']!.text = b;
-      if (_c['kod']!.text.isEmpty) _c['kod']!.text = b;
-      setState(() {});
-      BildirimServisi.basari(context, 'AI ürün bilgilerini doldurdu, kontrol edin.');
-    } else {
-      // AI cevap vermezse sadece barkodu doldur
-      _c['barkod']!.text = b;
-      if (_c['kod']!.text.isEmpty) _c['kod']!.text = b;
-      setState(() {});
-      BildirimServisi.uyari(context, 'Ürün bulunamadı, barkod manuel girildi.');
+    final ad = _metin(bilgi['urun_adi']);
+    if (ad == null) {
+      BildirimServisi.bilgi(context, 'Barkod tanınmadı — ürün bilgilerini girin.');
+      return;
     }
+    // AI'nin grup / birim TAHMİNİ yerine mağazanın kendi benzer ürünleri
+    // bir şey söylüyorsa o kullanılır (grup adları mağazanınkiyle aynı olur).
+    final yerel = UrunOneriMotoru.oner(ad, _tumUrunler);
+    final girdi = Map<String, dynamic>.of(bilgi);
+    if (yerel.anaGrup != null) girdi..remove('ana_grup')..remove('alt_grup');
+    if (yerel.birim != null) girdi.remove('birim_adi');
+    final s = await _aiBilgiUygula(girdi, sadeceBos: true);
+    if (!mounted) return;
+    final o = await _oneriUygula(ad);
+    if (!mounted) return;
+    setState(() {});
+    _doldurmaSonucu('AI ile', [...s.yazilan, ...o], s.uyari);
+  }
+
+  Future<void> _kayitliBarkodDiyalogu(UrunModel u) async {
+    final duzenleme = widget.duzenlenecekUrun != null;
+    final ac = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: const Icon(Icons.inventory_2_outlined),
+        title: const Text('Bu barkod kayıtlı'),
+        content: Text(
+          '"${u.urunAdi}"${u.aktif ? '' : ' (pasif)'} ürününe kayıtlı.\n'
+          'Aynı barkodla ikinci ürün açılamaz. O ürünü açıp düzenlemek ister misiniz?'
+          '${duzenleme ? '\n\nBu ekrandaki kaydedilmemiş değişiklikler kapanır.' : ''}',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Vazgeç')),
+          FilledButton.icon(
+            onPressed: () => Navigator.pop(ctx, true),
+            icon: const Icon(Icons.edit_outlined, size: 18),
+            label: const Text('Ürünü Aç'),
+          ),
+        ],
+      ),
+    );
+    if (ac == true && mounted) context.pushReplacement('/urun/ekle', extra: u);
   }
 
   // ---- FATURADAN ÜRÜN EKLE (AI DESTEKLİ) ----
   Future<void> _faturadanUrunEkle() async {
-    // 🔴 DÜZELTME (kullanıcı bulgusu — "fatura fotoğrafından textlere
-    // düzgün işlemiyor"): 'xlsx'/'xls' ÖNCEDEN burada seçilebilir
-    // sunuluyordu ama AiVisionServisi bunları hiçbir zaman
-    // İŞLEYEMİYORDU (OCR/Gemini görsel hattı sadece raster görsel VEYA
-    // artık PDF anlıyor — bir Excel dosyasının ham byte'ları görsel
-    // olarak yorumlanamaz). Kullanıcı bir Excel seçip sessizce "ürün
-    // çıkarılamadı" hatası alıyordu — desteklenmeyen bir format
-    // seçtirilebiliyor olması yanıltıcıydı. PDF artık gerçekten
-    // destekleniyor (bkz. AiVisionServisi._pdfIlkSayfayiResmeCevir).
+    if (!await _aiAnahtariVarMi()) return;
+    // Excel burada seçtirilmez: görsel hattı yalnız resim / PDF okur.
     final dosya = await FilePicker.pickFile(
       type: FileType.custom,
       allowedExtensions: ['jpg', 'jpeg', 'png', 'pdf'],
     );
     if (dosya == null || !mounted) return;
     final scaffold = ScaffoldMessenger.of(context);
-    final snack = const SnackBar(
-      content: Row(children: [
-        SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
-        SizedBox(width: 12),
-        Expanded(child: Text('Fatura işleniyor (OCR/AI)...')),
-      ]),
-      behavior: SnackBarBehavior.floating,
-      duration: Duration(seconds: 15),
-    );
-    scaffold.showSnackBar(snack);
-
+    _bekleSnack('Fatura işleniyor (OCR/AI)...', 60);
     final urunler = await _ai.faturaUrunleriCikar(dosya);
     scaffold.removeCurrentSnackBar();
 
@@ -646,57 +847,9 @@ extension _UrunEkleFormExt on _UrunEkleEkraniState {
       BildirimServisi.uyari(context, 'Ürün bulunamadı veya fatura okunamadı.');
       return;
     }
-
-    final secilenler = await _faturaUrunSecDialog(urunler);
-    if (secilenler.isEmpty) return;
-
-    final ilk = secilenler.first;
-    final urunAdi = ilk['urun_adi']?.toString() ?? '';
-
-    // AI ile kategori ve marka önerisi al
-    Map<String, String> kategoriOnerisi = {};
-    if (urunAdi.isNotEmpty) {
-      kategoriOnerisi = await _ai.urunKategoriOner(urunAdi);
-    }
-
-    _aiDoldurulanAlanlar.clear();
-    _urunAdiGuncelle(urunAdi);
-
-    if (ilk.containsKey('ana_grup') && ilk['ana_grup'].toString().isNotEmpty) {
-      _anaGrup = ilk['ana_grup'] as String?;
-    } else if (kategoriOnerisi.containsKey('ana_grup')) {
-      _anaGrup = kategoriOnerisi['ana_grup'];
-    }
-
-    if (ilk.containsKey('alt_grup')) _altGrup = ilk['alt_grup'] as String?;
-    if (ilk.containsKey('kdv_orani')) _kdvOran = (ilk['kdv_orani'] as num?)?.toString() ?? '18';
-    if (ilk.containsKey('birim_adi')) _birim = ilk['birim_adi'] as String? ?? 'Adet';
-
-    if (ilk.containsKey('alan1') && ilk['alan1'].toString().isNotEmpty) {
-      _c['alan1']?.text = ilk['alan1'] as String? ?? '';
-    } else if (kategoriOnerisi.containsKey('alan1')) {
-      _c['alan1']?.text = kategoriOnerisi['alan1'] ?? '';
-    }
-
-    if (ilk.containsKey('alan2')) _c['alan2']?.text = ilk['alan2'] as String? ?? '';
-    if (ilk.containsKey('alis_fiyat')) {
-      _c['alisFiyat']?.text = (ilk['alis_fiyat'] as num?)?.toString() ?? '';
-    }
-    if (ilk.containsKey('satis_fiyati')) {
-      _c['satisFiyati']?.text = (ilk['satis_fiyati'] as num?)?.toString() ?? '';
-    }
-    if (ilk.containsKey('kod')) {
-      _c['barkod']!.text = ilk['kod'] as String? ?? '';
-    }
-    if (_c['kod']!.text.isEmpty) _c['kod']!.text = _c['barkod']?.text ?? '';
-
-    // 🔴 DÜZELTME (Madde 21, 2026-09-16): satisFiyati zaten KDV dahil
-    // saklanıyor — AI'nin 'kdv_dahil_satis: true' dediği, zaten doğru
-    // formattaki fiyattan KDV çıkarıp yanlışlıkla düşüren blok kaldırıldı.
-
-    if (!mounted) return;   // AI await'leri sonrası
-    setState(() {});
-    BildirimServisi.basari(context, 'İlk ürün forma yüklendi. Diğer ürünler için "Yeni Ürün" ile devam edin.');
+    final secilen = urunler.length == 1 ? urunler.first : await _faturaUrunSecDialog(urunler);
+    if (secilen == null || !mounted) return;
+    await _faturaSatiriniUygula(secilen, 'Faturadan');
   }
 
 }

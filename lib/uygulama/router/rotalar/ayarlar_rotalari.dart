@@ -11,6 +11,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../ekranlar/ayarlar/ayarlar_giris_ekrani.dart';
 import '../../../ekranlar/ayarlar/ayarlar_ekrani.dart';
+import '../../../ekranlar/ayarlar/terazi_ayar_ekrani.dart';
 import '../../../ekranlar/ayarlar/yazdirma_merkezi_ekrani.dart';
 import '../../../ekranlar/ayarlar/yedekleme_ekrani.dart';
 import '../../../ekranlar/ayarlar/sync_ekrani.dart';
@@ -49,6 +50,13 @@ List<GoRoute> ayarlarRotalari(GlobalKey<NavigatorState> rootNavigatorKey) => [
             return null;
           },
           builder: (_, _) => const AyarlarEkrani()),
+      // Terazi (etiketli barkod biçimi + canlı terazi). Yetki: '/ayarlar'
+      // önekine düşer → Yazıcı Ayarları ile aynı ('ayarlar').
+      GoRoute(
+          path: '/ayarlar/terazi',
+          name: 'ayarlar_terazi',
+          parentNavigatorKey: rootNavigatorKey,
+          builder: (_, _) => const TeraziAyarEkrani()),
       GoRoute(
           path: '/ayarlar/yazici',
           name: 'ayarlar_yazici',

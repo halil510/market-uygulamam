@@ -101,6 +101,7 @@ const _gruplar = <_Grup>[
   _Grup('Sistem', Icons.settings, [
     _Oge('Ayarlar', Icons.settings, '/ayarlar'),
     _Oge('Yazıcı Ayarları', Icons.print, '/ayarlar/yazici'),
+    _Oge('Terazi Ayarları', Icons.scale_rounded, '/ayarlar/terazi'),
     _Oge('Yedekleme', Icons.backup, '/ayarlar/yedek'),
     _Oge('Kullanıcılar', Icons.people, '/kullanici'),
     _Oge('Personel', Icons.badge_outlined, '/personel'),

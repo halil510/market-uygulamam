@@ -24,6 +24,8 @@
 //    eklendi (iOS UPC-A'yı başına 0 ekleyip 13 hane döndürür, Android 12
 //    hane döndürür; ürün veritabanında hangisi kayıtlıysa bulunur).
 import '../cekirdek/utils/barkod_esdeger.dart';
+import '../cekirdek/terazi/etiket_barkod_bicimi.dart';
+export '../cekirdek/terazi/etiket_barkod_bicimi.dart' show EtiketBarkodBicimi, EtiketDegerTuru;
 import '../cekirdek/utils/denetleyici_birak.dart';
 import 'dart:async' show Timer;
 import 'dart:io' show Platform;
@@ -448,25 +450,41 @@ class BarkodServisi {
 
   // ── GS1-TR Tartım Barkodu Çözme ──────────────────────────────────────
 
-  static TartimBarkodSonuc? tartimBarkodCoz(String barkod) {
+  /// Etiketli terazi barkodu. Biçim (önekler, ürün kodu hanesi, değerin
+  /// ağırlık mı fiyat mı olduğu) Ayarlar → Terazi'den gelir
+  /// ([EtiketBarkodBicimi.aktif]); varsayılan: 20–29, 5 hane kod, gram.
+  static TartimBarkodSonuc? tartimBarkodCoz(String barkod,
+      {EtiketBarkodBicimi? bicim}) {
+    final f = bicim ?? EtiketBarkodBicimi.aktif;
     if (barkod.length != 13) return null;
     if (!RegExp(r'^\d{13}$').hasMatch(barkod)) return null;
 
     final prefix = int.parse(barkod.substring(0, 2));
-    if (prefix < 20 || prefix > 29) return null;
+    if (!f.onekler.contains(prefix)) return null;
 
     if (!ean13Gecerli(barkod)) return null;
 
-    final urunKodu = barkod.substring(2, 7);
-    final miktarStr = barkod.substring(7, 12);
+    final kodSon = 2 + f.kodHane;
+    final urunKodu = barkod.substring(2, kodSon);
+    final deger = int.tryParse(barkod.substring(kodSon, 12));
+    if (deger == null || deger <= 0) return null;
 
-    final miktarGram = int.tryParse(miktarStr);
-    if (miktarGram == null || miktarGram <= 0) return null;
-
+    if (f.deger == EtiketDegerTuru.fiyat) {
+      // Fiyatlı etiket: değer kuruş. Ağırlık ürünün kg fiyatından
+      // hesaplanır (bkz. gramHesapla).
+      return TartimBarkodSonuc(
+        urunKodu: urunKodu,
+        miktarGram: 0,
+        miktarKg: 0,
+        prefix: prefix,
+        tamBarkod: barkod,
+        etiketTutari: deger / 100.0,
+      );
+    }
     return TartimBarkodSonuc(
       urunKodu: urunKodu,
-      miktarGram: miktarGram,
-      miktarKg: miktarGram / 1000.0,
+      miktarGram: deger,
+      miktarKg: deger / 1000.0,
       prefix: prefix,
       tamBarkod: barkod,
     );
@@ -663,17 +681,34 @@ class TartimBarkodSonuc {
   final int prefix;
   final String tamBarkod;
 
+  /// Fiyatlı etikette etiketteki tutar (TL); ağırlıklı etikette null.
+  final double? etiketTutari;
+
   const TartimBarkodSonuc({
     required this.urunKodu,
     required this.miktarGram,
     required this.miktarKg,
     required this.prefix,
     required this.tamBarkod,
+    this.etiketTutari,
   });
 
+  bool get fiyatli => etiketTutari != null;
+
+  /// Sepete girecek ağırlık (gram). Ağırlıklı etikette etiketteki gram;
+  /// fiyatlı etikette etiket tutarı ÷ ürünün kg fiyatı. Hesaplanamazsa
+  /// (fiyat 0) null → ekran kasiyere sormadan EKLEMEZ.
+  int? gramHesapla(double kgFiyati) {
+    if (!fiyatli) return miktarGram;
+    if (kgFiyati <= 0) return null;
+    final g = (etiketTutari! / kgFiyati * 1000).round();
+    return g > 0 ? g : null;
+  }
+
   @override
-  String toString() =>
-      'TartimBarkod(urun=$urunKodu, miktar=${miktarKg}kg, prefix=$prefix)';
+  String toString() => fiyatli
+      ? 'TartimBarkod(urun=$urunKodu, tutar=$etiketTutari TL, prefix=$prefix)'
+      : 'TartimBarkod(urun=$urunKodu, miktar=${miktarKg}kg, prefix=$prefix)';
 }
 
 // ── Barkod Tarama Dialog (public) ────────────────────────────────────────

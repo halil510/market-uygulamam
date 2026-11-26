@@ -1,6 +1,7 @@
 import '../servisler/bulut/bulut_manager.dart';
 import '../servisler/aktif_sube_servisi.dart';
 import '../cekirdek/utils/barkod_esdeger.dart';
+import '../cekirdek/utils/terazi_yardimci.dart';
 import '../cekirdek/utils/metin_arama.dart';
 // lib/depolar/urun_deposu.dart
 //

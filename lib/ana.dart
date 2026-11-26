@@ -30,6 +30,7 @@ import 'servisler/masa/qr_siparis_cekici_servisi.dart';
 import 'servisler/bildirim_merkezi_servisi.dart';
 import 'servisler/borc/borc_bildirim_servisi.dart';
 import 'servisler/yazici_paylasimi.dart';
+import 'servisler/terazi/terazi_servisi.dart';
 import 'cekirdek/servisler/crash_servisi.dart';
 
 void main() {
@@ -124,6 +125,9 @@ Future<void> _baslatApp() async {
   // geldi, son kullanma, kasada açık var." Var olan (önceden boş
   // kalan) bildirimler tablosunu canlı koşullardan otomatik besliyor.
   await guvenliAdim('Bildirim merkezi', () async => BildirimMerkeziServisi().baslat());
+  // Terazi: etiket barkod biçimini uygular; canlı terazi açıksa ARKA PLANDA
+  // bağlanır (bağlanamazsa açılış beklemez, kasa elle girişle çalışır).
+  await guvenliAdim('Terazi', TeraziServisi().baslat);
   // Windows: USB etiket yazıcısı "ağa açık"sa telefondan gelen etiket işlerini dinle (Ayarlar > Yazıcılar > Windows Yazıcı).
   if (Platform.isWindows) unawaited(PaylasimYoneticisi.ayardanBaslat());
  

@@ -2,6 +2,7 @@
 // v4.2 – Fiyat dönüşümü sağlam
 
 import 'dart:convert';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'ai_model_secici.dart';
 import 'package:google_generative_ai/google_generative_ai.dart';
 import 'ai_vision_servisi.dart';
@@ -9,6 +10,7 @@ import '../../modeller/ocr_urun_model.dart';
 import '../../modeller/urun_model.dart';
 import '../../depolar/urun_deposu.dart';
 import '../../servisler/log_servisi.dart';
+import '../../cekirdek/utils/para_utils.dart';
 
 class AiUrunEkleServisi {
   static final AiUrunEkleServisi _i = AiUrunEkleServisi._();
@@ -118,13 +120,13 @@ VEYA (sadece gerçekten eminsen):
     final aiSonuc = await _geminiIleKategoriMarkaTahmini(urunAdi);
     if (aiSonuc != null) return aiSonuc;
 
-    // Yedek (API anahtarı yok / hata / internet yok): sabit liste kontrolü
-    final ana = _normalizeKategori(urunAdi.toLowerCase());
+    // Yedek (API anahtarı yok / hata / internet yok): yalnız adda açıkça
+    // geçen bilinen marka. 🔴 ÖNCEDEN ürün ADI kategori listesinde aranıyor,
+    // bulunamayınca (neredeyse her zaman) ana gruba "Diğer" yazılıyordu —
+    // kullanıcının grubu sessizce "Diğer" oluyordu. Grup önerisi artık
+    // ekranda mağazanın kendi ürünlerinden yapılır (UrunOneriMotoru).
     final marka = _markaCikar(urunAdi);
-    return {
-      'ana_grup': ana,
-      'alan1': ?marka,
-    };
+    return {'alan1': ?marka};
   }
 
   Future<Map<String, String>?> _geminiIleKategoriMarkaTahmini(String urunAdi) async {
@@ -289,9 +291,13 @@ Hiçbir alana uymuyorsa {} döndür. Sadece JSON yaz.
       sonuc[targetKey] = json[key];
     }
 
-    // ---- FİYAT DÖNÜŞÜMÜ: 'birim_fiyat' -> 'satis_fiyati' ----
+    // ---- FİYAT: faturadaki 'birim_fiyat' bir ALIŞ fiyatıdır ----
+    // 🔴 ÖNCEDEN 'satis_fiyati'na çevriliyordu: tedarikçi faturasındaki
+    // maliyet (KDV hariç) ürünün SATIŞ fiyatı olarak forma yazılıyor, ürün
+    // maliyetine (KDV'siz) satılabiliyordu. Türk faturasında birim fiyat
+    // KDV hariçtir → 'alis_fiyat' (KDV hariç alış) olarak taşınır.
     if (sonuc.containsKey('birim_fiyat')) {
-      sonuc['satis_fiyati'] = sonuc['birim_fiyat'];
+      sonuc['alis_fiyat'] = sonuc['birim_fiyat'];
       sonuc.remove('birim_fiyat');
     }
 
@@ -319,19 +325,25 @@ Hiçbir alana uymuyorsa {} döndür. Sadece JSON yaz.
       sonuc['ana_grup'] = _normalizeKategori(sonuc['ana_grup'].toString());
     }
 
-    if (!sonuc.containsKey('urun_adi') || sonuc['urun_adi'].toString().isEmpty) {
-      if (sonuc.containsKey('kod')) {
-        sonuc['urun_adi'] = sonuc['kod'];
-      } else if (sonuc.containsKey('barkod')) {
-        sonuc['urun_adi'] = sonuc['barkod'];
-      }
-    }
-
+    // Adı okunamayan satıra barkod/kod numarası ÜRÜN ADI olarak yazılmaz
+    // (önceden "8690504012345" adlı ürünler oluşuyordu); ad boş kalır,
+    // form zorunlu alan uyarısıyla kullanıcıdan ister.
     return sonuc;
   }
 
+  /// Zaten doğru adla gelen (OCR modelinden) anahtarlar — gevşek eşleşmeye
+  /// SOKULMAZ. 🔴 ÖNCEDEN "birim_fiyat", "birim" takma adını İÇERDİĞİ için
+  /// "birim_adi"na eşleniyordu: faturadaki fiyat BİRİM alanına yazılıyor
+  /// (ürün birimi "45.5" kaydediliyordu), fiyat hiç gelmiyordu.
+  static const _kanonikAnahtarlar = {
+    'urun_adi', 'miktar', 'birim_adi', 'birim_fiyat', 'toplam_tutar',
+    'kdv_orani', 'iskonto_orani', 'kod', 'barkod', 'guven', 'ana_grup',
+    'alt_grup', 'alan1', 'alan2', 'alis_fiyat', 'satis_fiyati', 'marka',
+  };
+
   String? _normalizeKey(String key) {
     final lowerKey = key.toLowerCase().trim();
+    if (_kanonikAnahtarlar.contains(lowerKey)) return lowerKey;
     for (final entry in _faturaAlanMap.entries) {
       for (final alias in entry.value) {
         if (lowerKey == alias.toLowerCase() ||
@@ -361,25 +373,25 @@ Hiçbir alana uymuyorsa {} döndür. Sadece JSON yaz.
     if (v == null) return 0.0;
     if (v is num) return v.toDouble();
     if (v is String) {
-      final cleaned = v
-          .replaceAll('TL', '')
-          .replaceAll('₺', '')
-          .replaceAll(' ', '')
-          .replaceAll(',', '.')
-          .trim();
-      return double.tryParse(cleaned) ?? 0.0;
+      // "1.234,56 TL" → 1234.56 (önceden ',' → '.' yapılıp "1.234.56"
+      // çözülemiyor, fiyat 0 oluyordu).
+      return ParaUtils.sayiCoz(v.replaceAll(RegExp('TL', caseSensitive: false), '')) ?? 0.0;
     }
     return 0.0;
   }
 
   String _normalizeKategori(String kategori) {
-    final k = kategori.toLowerCase().trim();
+    final ham = kategori.trim();
+    final k = ham.toLowerCase();
+    if (k.isEmpty) return ham;
     for (final entry in _kategoriMap.entries) {
-      if (k.contains(entry.key) || entry.key.contains(k)) {
+      if (k.contains(entry.key) || (k.length >= 4 && entry.key.contains(k))) {
         return entry.value;
       }
     }
-    return 'Diğer';
+    // Listede yoksa AI'nin söylediği grup korunur ("Süt Ürünleri",
+    // "Atıştırmalık"…). ÖNCEDEN hepsi "Diğer" oluyordu.
+    return ham;
   }
 
   String? _markaCikar(String urunAdi) {
@@ -398,6 +410,14 @@ Hiçbir alana uymuyorsa {} döndür. Sadece JSON yaz.
     }
     return null;
   }
+
+  /// Test: fatura satırının forma gidecek haritaya çevrilmesi.
+  @visibleForTesting
+  Map<String, dynamic> ocrSatiriniCevir(OcrUrunModel model) => _ocrModelToMap(model);
+
+  /// Test: anahtarsız (AI'sız) kategori/marka yedeği.
+  @visibleForTesting
+  String kategoriNormalizeTest(String k) => _normalizeKategori(k);
 
   Map<String, dynamic> _ocrModelToMap(OcrUrunModel model) {
     final map = <String, dynamic>{

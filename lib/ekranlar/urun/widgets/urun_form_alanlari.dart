@@ -255,7 +255,14 @@ class FormOtomatikAlan extends StatelessWidget {
 }
 
 // ── Grup seçim (ana/alt) ─────────────────────────────────────────────────────
-class FormGrupSecim extends StatelessWidget {
+//
+// 🔴 DÜZELTME (2026-11-26): Yeni grup yazarken her harfte imleç kayboluyor,
+// odak başka alana (Satış Fiyatı) atlıyordu. Sebep: çağıran taraf widget'a
+// DEĞERİ içeren bir anahtar veriyordu (ValueKey('ana-$_anaGrup')); her harfte
+// değer değişince alan baştan kuruluyor, odak düğümü yok oluyordu. Artık alan
+// kendi denetleyicisini ve odağını tutar; dışarıdan (AI / kopyala / ürün
+// yükleme) gelen değer didUpdateWidget ile kutuya yazılır.
+class FormGrupSecim extends StatefulWidget {
   final List<String> gruplar;
   final String? secilenGrup;
   final String label;
@@ -270,11 +277,45 @@ class FormGrupSecim extends StatelessWidget {
   });
 
   @override
+  State<FormGrupSecim> createState() => _FormGrupSecimState();
+}
+
+class _FormGrupSecimState extends State<FormGrupSecim> {
+  late final TextEditingController _ctrl =
+      TextEditingController(text: widget.secilenGrup ?? '');
+  final FocusNode _odak = FocusNode();
+
+  @override
+  void didUpdateWidget(covariant FormGrupSecim eski) {
+    super.didUpdateWidget(eski);
+    // Yazılan metin zaten bildirildi (kırpılmış hali) → kutuya dokunma.
+    // Yalnız dışarıdan gerçekten farklı bir değer geldiyse yaz.
+    final yeni = widget.secilenGrup ?? '';
+    if (yeni != _ctrl.text.trim()) {
+      _ctrl.value = TextEditingValue(
+        text: yeni,
+        selection: TextSelection.collapsed(offset: yeni.length),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    _odak.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final gruplar = widget.gruplar;
+    final label = widget.label;
+    final onDegisti = widget.onDegisti;
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: Autocomplete<String>(
-        initialValue: TextEditingValue(text: secilenGrup ?? ''),
+      child: RawAutocomplete<String>(
+        textEditingController: _ctrl,
+        focusNode: _odak,
         optionsBuilder: (tv) {
           if (tv.text.isEmpty) return gruplar;
           return gruplar.where(
@@ -284,6 +325,7 @@ class FormGrupSecim extends StatelessWidget {
           return TextFormField(
             controller: ctrl,
             focusNode: fn,
+            textInputAction: TextInputAction.next,
             onChanged: (v) {
               final val = v.trim().isEmpty ? null : v.trim();
               onDegisti(val);
@@ -295,11 +337,28 @@ class FormGrupSecim extends StatelessWidget {
               isDense: true,
               suffixIcon: IconButton(
                 icon: const Icon(Icons.arrow_drop_down, size: 22),
-                onPressed: () { ctrl.clear(); fn.requestFocus(); },
+                // Listeyi açmak için kutu boşaltılır; boşaltılan değer forma da
+                // bildirilir (yoksa sonraki yenilemede eski grup geri gelirdi).
+                onPressed: () {
+                  ctrl.clear();
+                  onDegisti(null);
+                  fn.requestFocus();
+                },
                 padding: EdgeInsets.zero,
               ),
             ),
-            onFieldSubmitted: (_) => onSub(),
+            // Enter: listedeki ilk öneriyi SEÇMEZ — yeni grup "Süt" yazılırken
+            // "Süt Ürünleri"ne dönüşmesin. Yazılan, mevcut bir grupla aynıysa
+            // (büyük/küçük harf farkıyla) kayıtlı yazımı kullanılır.
+            onFieldSubmitted: (v) {
+              final yazilan = v.trim();
+              final ayni = gruplar.where(
+                  (g) => aramaNormalize(g) == aramaNormalize(yazilan));
+              if (ayni.isNotEmpty && ayni.first != yazilan) {
+                ctrl.text = ayni.first;
+                onDegisti(ayni.first);
+              }
+            },
           );
         },
         onSelected: (v) => onDegisti(v),

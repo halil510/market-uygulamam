@@ -197,6 +197,8 @@ const List<_Kategori> _tumKategoriler = [
     _UygulamaItem(
         'Yazıcı Ayarları', Icons.print, TsRenk.notr, '/ayarlar/yazici'),
     _UygulamaItem(
+        'Terazi Ayarları', Icons.scale_rounded, TsRenk.notr, '/ayarlar/terazi'),
+    _UygulamaItem(
         'Yedekleme', Icons.backup, TsRenk.basarili, '/ayarlar/yedek'),
     _UygulamaItem(
         'Kullanıcılar', Icons.people, Color(0xFFAD1457), '/kullanici'),

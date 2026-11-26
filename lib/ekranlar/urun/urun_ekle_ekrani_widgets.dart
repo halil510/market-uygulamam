@@ -54,6 +54,7 @@ extension _UrunEkleWidgetExt on _UrunEkleEkraniState {
     birimler: _birimler,
     secilenBirim: _birim,
     onDegisti: (v) => setState(() {
+      _birimElle = true;
       _birim  = v;
       _kgModu = v == 'KG' || v == 'GR' || v == 'LİTRE' || v == 'ML';
     }),
@@ -64,6 +65,7 @@ extension _UrunEkleWidgetExt on _UrunEkleEkraniState {
     onDegisti: (v) {
       _c['alisKdvOran']?.text = v;
       setState(() {
+        _kdvElle = true;
         _alisKdvOran = v;
         // Ürünün tek bir KDV'si var: formdaki bu seçim ürünün KDV'sini
         // (urunler.kdv_oran — Bilgi sekmesi, satış ve fatura bunu kullanır)
@@ -83,7 +85,10 @@ extension _UrunEkleWidgetExt on _UrunEkleEkraniState {
   );
 
   Widget _grupSecim(bool ana) => FormGrupSecim(
-    key: ValueKey('${ana ? 'ana' : 'alt'}-${ana ? _anaGrup : _altGrup}'),
+    // Anahtarda DEĞER olmamalı: her harfte alan baştan kurulup odak
+    // kayboluyordu (Satış Fiyatı'na atlıyordu). Dış değişiklik widget
+    // içinde didUpdateWidget ile işlenir.
+    key: ValueKey(ana ? 'ana_grup_alani' : 'alt_grup_alani'),
     gruplar: ana ? _anaGruplar : _altGruplar,
     secilenGrup: ana ? _anaGrup : _altGrup,
     label: ana ? 'Ana Grup' : 'Alt Grup',

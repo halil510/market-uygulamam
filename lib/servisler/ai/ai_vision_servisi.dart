@@ -92,7 +92,18 @@ class AiVisionServisi {
       }
 
       // 1. Önce (hızlı/ucuz) cihaz-üstü OCR + metin yapılandırma dene
-      final ocrResult = await _ocrKoordinatliCikar(kaynak);
+      // 🔴 DÜZELTME (2026-11-26): ML Kit yalnız Android/iOS'ta var. Windows'ta
+      // bu çağrı istisna atıyor, en dıştaki catch TÜM işlemi boş listeyle
+      // bitiriyordu — Windows'ta "Faturadan Ürün Ekle" hiçbir zaman Gemini
+      // görsel analizine ulaşmıyordu. Artık OCR hatası yalnız 1. adımı atlar.
+      RecognizedText? ocrResult;
+      if (Platform.isAndroid || Platform.isIOS) {
+        try {
+          ocrResult = await _ocrKoordinatliCikar(kaynak);
+        } catch (e, st) {
+          LogServisi().hata('Cihaz OCR başarısız — görsel analize geçiliyor', hata: e, yigin: st);
+        }
+      }
       if (ocrResult != null && ocrResult.text.trim().length >= 8) {
         final hamMetin = ocrResult.text;
         if (kDebugMode) {
@@ -189,7 +200,10 @@ $hamMetin
 Sadece JSON çıktısı ver, başka bir şey yazma. Emin olmadığın alanları null veya 0 bırak.
 ''';
 
-      final response = await model.generateContent([Content.text(prompt)]);
+      // Zaman aşımı yoktu: ağ takılınca "Fatura işleniyor" sonsuza dek kalıyordu.
+      final response = await model
+          .generateContent([Content.text(prompt)])
+          .timeout(const Duration(seconds: 25));
       final jsonStr = response.text?.trim() ?? '';
 
       if (kDebugMode) {

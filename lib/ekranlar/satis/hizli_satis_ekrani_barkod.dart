@@ -411,13 +411,16 @@ extension _HizliSatisBarkodExt on _HizliSatisEkraniState {
     // SESSİZCE kabul edilmiyor, aşağıdaki normal barkod arama yoluna
     // düşüyor (muhtemelen "Ürün Bulunamadı" — bu, YANLIŞ bir miktarı
     // sessizce kabul etmekten çok daha güvenli bir başarısızlık şekli).
+    // Terazi ürün kodu "00123" ya da sıfırsız "123" kayıtlı olabilir
+    // (UrunDeposu.teraziUrunuGetir — alım/iade ile AYNI kural).
+    TartimBarkodSonuc? tartim;
     if (b.length == 13) {
-      final tartim = BarkodServisi.tartimBarkodCoz(b);
+      tartim = BarkodServisi.tartimBarkodCoz(b);
       if (tartim != null) {
-        final urun = await _urunDepo.barkodlaGetir(tartim.urunKodu);
+        final urun = await _urunDepo.teraziUrunuGetir(tartim.urunKodu);
         if (!mounted) return;
         if (urun != null) {
-          ref.read(sepetProvider.notifier).ekleAsync(urun, miktar: tartim.miktarKg);
+          await _teraziUrunuEkle(urun, tartim);
           return;
         }
       }
@@ -473,10 +476,22 @@ extension _HizliSatisBarkodExt on _HizliSatisEkraniState {
     // Diğer tüm diyaloglardaki gibi kamera durdurulur, işlem kilitlenir.
     // Kısa hata sesi + çift titreşim (diyalog açılmadan hemen önce).
     BarkodServisi().hataBildir();
+    // Terazi barkodu: ağırlığı da içeren 13 haneli barkodla ürün AÇILMAZ
+    // (bir sonraki tartımda ağırlık değişir, ürün bir daha bulunmazdı) —
+    // terazi ürün koduyla açılır.
+    final t = tartim;
+    await _kilitliDiyalog(() => t != null
+        ? _teraziUrunuBulunamadiAkisi(t)
+        : _urunBulunamadiAkisi(b));
+  }
+
+  /// Barkod akışında diyalog açarken kamera/kuyruk kilidi. Diyalog kapanınca
+  /// kuyruk, son-barkod ve kilit durumu sıfırlanır.
+  Future<void> _kilitliDiyalog(Future<void> Function() akis) async {
     _barkodKuyrugu.clear();
     _islemBasladi();
     try {
-      await _urunBulunamadiAkisi(b);
+      await akis();
     } finally {
       // Diyalog açıkken biriken (aynı bilinmeyen barkodun) tekrarları atılır;
       // aksi halde "Hayır"dan sonra aynı pencere yeniden açılır ya da kuyruk
@@ -499,6 +514,128 @@ extension _HizliSatisBarkodExt on _HizliSatisEkraniState {
         });
       }
     }
+  }
+
+  static String _kgMetni(double kg) =>
+      kg.toStringAsFixed(3).replaceAll('.', ',');
+
+  /// Terazi barkodundan gelen ürünü ağırlığıyla sepete ekler. Miktar ürünün
+  /// birimine göre: KG → 0,450; GRAM → 450. Birim ağırlık değilse (adet,
+  /// litre…) SORMADAN eklenmez — önceden "0,450 adet" sessizce giriyordu.
+  ///
+  /// Fiyatlı etikette (Ayarlar → Terazi) ağırlık = etiket tutarı ÷ ürünün
+  /// kg fiyatı; ürün fiyatı 0 ise hesaplanamaz → eklenmez.
+  Future<void> _teraziUrunuEkle(UrunModel urun, TartimBarkodSonuc tartim) async {
+    final gram = tartim.gramHesapla(urun.indirimliFiyat);
+    if (gram == null) {
+      BarkodServisi().hataBildir();
+      BildirimServisi.hata(context,
+          '${urun.urunAdi}: etiket ${ParaUtils.formatla(tartim.etiketTutari ?? 0)} '
+          'ama ürünün satış fiyatı yok — ağırlık hesaplanamadı');
+      return;
+    }
+    final kg = gram / 1000.0;
+    var miktar = teraziMiktari(urun.birimAdi, gram);
+    if (miktar == null) {
+      BarkodServisi().hataBildir();
+      bool? ekle;
+      await _kilitliDiyalog(() async {
+        if (!mounted) return;
+        ekle = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            title: const Row(children: [
+              Icon(Icons.scale_rounded, color: TsRenk.uyari),
+              SizedBox(width: 8),
+              Expanded(child: Text('Birim Uyuşmuyor', style: TextStyle(fontSize: 15))),
+            ]),
+            content: Text(
+                '${urun.urunAdi}\n\n'
+                'Terazi ${_kgMetni(kg)} kg tarttı ama bu ürünün birimi '
+                '"${urun.birimAdi}".\n\n'
+                'Eklerseniz ${_kgMetni(kg)} ${urun.birimAdi} × '
+                '${ParaUtils.formatla(urun.indirimliFiyat)} = '
+                '${ParaUtils.formatla(ParaUtils.yuvarla(kg * urun.indirimliFiyat))} olur.\n\n'
+                'Doğrusu: ürün kartında birimi KG yapın.',
+                style: const TextStyle(fontSize: 13)),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Vazgeç'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text('${_kgMetni(kg)} Olarak Ekle'),
+              ),
+            ],
+          ),
+        );
+      });
+      if (ekle != true || !mounted) return;
+      miktar = miktarYuvarla(kg);
+    }
+    await ref.read(sepetProvider.notifier).ekleAsync(urun, miktar: miktar);
+    if (!mounted) return;
+    Future.microtask(() {
+      if (_sepetScroll.hasClients) _sepetScroll.jumpTo(0);
+    });
+  }
+
+  /// Terazi barkodu okundu ama ürün kodu hiçbir üründe yok. Ürün, TERAZİ
+  /// ÜRÜN KODUYLA (ör. 00123) açılır — tam 13 haneli barkodla değil.
+  Future<void> _teraziUrunuBulunamadiAkisi(TartimBarkodSonuc tartim) async {
+    final kayitYap = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Row(children: [
+          Icon(Icons.scale_rounded, color: TsRenk.uyari),
+          SizedBox(width: 8),
+          Expanded(child: Text('Terazi Ürünü Kayıtlı Değil', style: TextStyle(fontSize: 15))),
+        ]),
+        content: Text(
+            'Terazi ürün kodu: ${tartim.urunKodu}\n'
+            '${tartim.fiyatli ? 'Etiket tutarı: ${ParaUtils.formatla(tartim.etiketTutari!)}' : 'Ağırlık: ${_kgMetni(tartim.miktarKg)} kg'}\n\n'
+            'Bu kodla ürün yok. Ürün kartının BARKOD alanına '
+            '${tartim.urunKodu} yazılmalı, birimi KG olmalı.\n\n'
+            'Şimdi eklemek ister misiniz?',
+            style: const TextStyle(fontSize: 13)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Hayır'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Ürün Ekle'),
+          ),
+        ],
+      ),
+    );
+    if (kayitYap != true || !mounted) return;
+    final eklendi = await context.push<bool>(
+      '/urun/ekle',
+      extra: {'barkod': tartim.urunKodu, 'kaynak': 'hizli_satis'},
+    );
+    if (eklendi != true || !mounted) return;
+    final yeniUrun = await _urunDepo.teraziUrunuGetir(tartim.urunKodu);
+    if (yeniUrun == null || !mounted) return;
+    final gram = tartim.gramHesapla(yeniUrun.indirimliFiyat);
+    final miktar = gram == null ? null : teraziMiktari(yeniUrun.birimAdi, gram);
+    if (gram == null || miktar == null) {
+      BildirimServisi.uyari(context,
+          '${yeniUrun.urunAdi} kaydedildi ama birimi "${yeniUrun.birimAdi}" ya da '
+          'fiyatı uygun değil — birimi KG yapıp etiketi tekrar okutun');
+      return;
+    }
+    await ref.read(sepetProvider.notifier).ekleAsync(yeniUrun, miktar: miktar);
+    if (!mounted) return;
+    BildirimServisi.basari(context,
+        '${yeniUrun.urunAdi} ${_kgMetni(gram / 1000.0)} kg sepete eklendi');
+    Future.microtask(() {
+      if (_sepetScroll.hasClients) _sepetScroll.jumpTo(0);
+    });
   }
 
   /// "Ürün bulunamadı → şimdi ekleyelim mi?" akışı.
@@ -583,6 +720,27 @@ extension _HizliSatisBarkodExt on _HizliSatisEkraniState {
     final ctrl = TextEditingController();
     double m = 0;
 
+    // Canlı terazi (Ayarlar → Terazi): KG / GRAM birimli üründe sabit ağırlık
+    // miktar kutusuna kendiliğinden yazılır; kasiyer Ekle / Enter ile onaylar.
+    // Kasiyer elle yazarsa terazi artık kutuya dokunmaz. Terazi yoksa /
+    // cevap vermiyorsa pencere eskisi gibi elle girişle çalışır.
+    final tBirim = teraziBirimi(urun.birimAdi);
+    final canliTerazi = CanliTartimSeridi.etkin && tBirim != TeraziBirimi.uyumsuz;
+    var elleYazildi = false;
+    double? teraziDegeri; // kutuya teraziden yazılan değer (ürün biriminde)
+    double? kabulKg; // eklenirse teraziye bildirilecek ağırlık (sıfıra dönüş kilidi)
+
+    void ekle(BuildContext ctx) {
+      final mv = ParaUtils.sayiCoz(ctrl.text);
+      if (mv == null || mv <= 0) return;
+      kabulKg = (teraziDegeri != null && (mv - teraziDegeri!).abs() < 1e-9)
+          ? (tBirim == TeraziBirimi.gram ? mv / 1000.0 : mv)
+          : null;
+      _dialogAcik = false;
+      _islemAktif = false;
+      Navigator.pop(ctx, mv);
+    }
+
     final miktar = await showDialog<double>(
       context: context,
       barrierDismissible: false,
@@ -596,6 +754,22 @@ extension _HizliSatisBarkodExt on _HizliSatisEkraniState {
                 style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700))),
           ]),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
+            if (canliTerazi)
+              CanliTartimSeridi(
+                gram: tBirim == TeraziBirimi.gram,
+                onSabit: (kg) {
+                  if (elleYazildi) return;
+                  final deger = tBirim == TeraziBirimi.gram
+                      ? (kg * 1000).roundToDouble()
+                      : miktarYuvarla(kg);
+                  teraziDegeri = deger;
+                  m = deger;
+                  ctrl.text = tBirim == TeraziBirimi.gram
+                      ? deger.toStringAsFixed(0)
+                      : deger.toStringAsFixed(3).replaceAll('.', ',');
+                  ss(() {});
+                },
+              ),
             TextField(
               controller: ctrl,
               autofocus: true,
@@ -607,9 +781,12 @@ extension _HizliSatisBarkodExt on _HizliSatisEkraniState {
                 border: const OutlineInputBorder(),
               ),
               onChanged: (v) {
+                elleYazildi = true;
+                teraziDegeri = null;
                 m = ParaUtils.sayiCoz(v) ?? 0;
                 ss(() {});
               },
+              onSubmitted: canliTerazi ? (_) => ekle(ctx) : null,
             ),
             const SizedBox(height: 12),
             Container(
@@ -648,13 +825,7 @@ extension _HizliSatisBarkodExt on _HizliSatisEkraniState {
               child: const Text('İptal'),
             ),
             FilledButton.icon(
-              onPressed: () {
-                final mv = ParaUtils.sayiCoz(ctrl.text);
-                if (mv == null || mv <= 0) return;
-                _dialogAcik = false;
-                _islemAktif = false;
-                Navigator.pop(ctx, mv);
-              },
+              onPressed: () => ekle(ctx),
               icon: const Icon(Icons.add_shopping_cart_rounded),
               label: const Text('Ekle'),
               style: FilledButton.styleFrom(foregroundColor: Colors.white,
@@ -668,6 +839,9 @@ extension _HizliSatisBarkodExt on _HizliSatisEkraniState {
     if (_kameraAcik && mounted) _scanBaslat();
     if (!mounted || miktar == null || miktar <= 0) return;
     ref.read(sepetProvider.notifier).ekle(urun, miktar: miktar);
+    // Teraziden gelen ağırlık eklendi → terazi boşalmadan aynı tartım
+    // ikinci kez alınamaz (çift Enter / çift okutma koruması).
+    if (kabulKg != null) TeraziServisi().kabulEdildi(kabulKg!);
     Future.microtask(() {
       if (_sepetScroll.hasClients) _sepetScroll.jumpTo(0);
     });

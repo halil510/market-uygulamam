@@ -39,6 +39,8 @@ import '../../modeller/doviz_model.dart';
 import '../../servisler/log_servisi.dart';
 import '../../servisler/onay_merkezi_servisi.dart';
 import '../barkod/etiket_ortak.dart';
+import '../../cekirdek/utils/metin_arama.dart';
+import '../../cekirdek/utils/urun_oneri.dart';
 
 part 'urun_ekle_ekrani_form.dart';
 part 'urun_ekle_ekrani_ai_ses.dart';
@@ -83,6 +85,12 @@ class _UrunEkleEkraniState extends ConsumerState<UrunEkleEkrani> {
   List<String> _anaGruplar   = [];
   List<String> _alan1lar     = [];
   List<String> _altGruplar   = [];
+  // Benzer ürün önerisi (AI'sız) ve mükerrer ad uyarısı için.
+  List<UrunModel> _tumUrunler = [];
+  // Kullanıcı birimi / KDV'yi elle seçtiyse öneriler üstüne yazmaz.
+  bool _birimElle = false;
+  bool _kdvElle = false;
+  String? _sonOneriAdi;
   bool _kgModu = false;
   
   File? _secilenResim;
@@ -356,7 +364,14 @@ class _UrunEkleEkraniState extends ConsumerState<UrunEkleEkrani> {
                         if (mounted) setState(() {});
                       },
                     )),
-                  _alan('urunAdi', 'Ürün Adı *', zorunlu: true),
+                  // Addan çıkınca (yeni üründe) benzer ürünlerden grup/marka/
+                  // birim/KDV önerisi + aynı adlı ürün uyarısı — AI'sız.
+                  Focus(
+                    canRequestFocus: false,
+                    skipTraversal: true,
+                    onFocusChange: (f) { if (!f) _adDegistiOtomatikOner(); },
+                    child: _alan('urunAdi', 'Ürün Adı *', zorunlu: true),
+                  ),
                   _alan('altUrunAdi', 'Alternatif Ürün Adı'),
 
                   Row(children: [
@@ -475,6 +490,15 @@ class _UrunEkleEkraniState extends ConsumerState<UrunEkleEkrani> {
                   ]),
 
                   _bolum('KATEGORİ', Icons.category_outlined),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      key: const ValueKey('grup_oner_dugmesi'),
+                      onPressed: _aiGrupOner,
+                      icon: const Icon(Icons.auto_awesome, size: 16),
+                      label: const Text('Grup Öner', style: TextStyle(fontSize: 12)),
+                    ),
+                  ),
                   Row(children: [
                     Expanded(child: _grupSecim(true)),
                     const SizedBox(width: 8),

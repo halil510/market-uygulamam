@@ -80,9 +80,38 @@ Veriler deneme verisi olduğu sürece yıkıcı testler serbest.
 58. Ürün düzenle → Kaydet: ekranın ORTASINDA yeşil ✓ "Ürün güncellendi" çıkar, ~1 sn'de kendiliğinden kaybolur, ekran kapanır. Aynısı: ürün ekle, cari ekle/güncelle, tahsilat/ödeme, mal alımı, toptan satış, fatura, irsaliye, gider, sipariş, banka/hesap/kart, kullanıcı, firma bilgileri.
 59. Onay görünürken altındaki düğmeye bas → basılır (onay ekranı kilitlemez).
 60. Hızlı Satış'ta okutma / silme / iptal / yazıcı bağlantısı → eskisi gibi ALTTA kısa bildirim (ortası kapanmaz). Hatalar her zaman altta, kırmızı.
-61. Ürün listesi → Excel'den içe al (büyük dosya, 1000+ satır): pencerede çubuk + "1.240 / 3.000 · %41" + "Satırlar kontrol ediliyor" sonra "Kaydediliyor — <ürün adı>"; geri tuşu pencereyi kapatmaz; bitince sonuç penceresi. Ayarlar → Excel'den ürün al ve Cari listesi → Excel'den içe al da aynı.
+61. Ürün listesi → Excel'den içe al (büyük dosya, 1000+ satır): pencerede çubuk + "1.240 / 3.000 · %41" + "Satırlar kontrol ediliyor" sonra "Kaydediliyor" + altında ürün adı; uzun ürün adında pencere büyüyüp küçülmez (ad "…" ile kesilir); geri tuşu pencereyi kapatmaz; bitince sonuç penceresi. Ayarlar → Excel'den ürün al ve Cari listesi → Excel'den içe al da aynı.
 62. Bozuk / yanlış Excel seç → ilerleme penceresi kapanır, kırmızı hata; altındaki ekran (Ürün listesi / Ayarlar) KAPANMAZ.
 63. Cari listesi → bir cariye dokun: altta yan yana "Hareket Ekle" ve "Tahsilat / Ödeme" düğmeleri; listenin son satırını örtmez. Hareket ekleyip dönünce bakiye/hareketler yenilenir.
+64. (2026-11-24) Excel'den ürün al — FİYAT YALNIZ ARTAR: A ürünü listede satış 10 TL. Excel'de 12 → 12 olur; 8 → 10 kalır; 10 → değişmez. Aynısı Alış ve Alış KDV dahil için. Sonuç penceresinde "Fiyatı Korunan: N" ve açıklama çıkar. Fiyat dışı alanlar (ad, stok, KDV, kategori) eskisi gibi güncellenir. Yeni ürün Excel fiyatıyla eklenir.
+65. (2026-11-24) Ürün listesi (telefon): uzun adlı ürün (ör. "BORNOVA TOZ ŞEKER … 3 KG") adı 2 satıra kadar TAM görünür; aynı başlayan iki ürün ayırt edilir. Fiyat + kâr sağda, Alış kesilmeden görünür; grup etiketi solda, ⓘ / barkod / yazıcı düğmeleri sağ altta. Taşma (sarı-siyah şerit) yok.
+
+## L. Terazi etiketi (2026-11-26)
+66. Peynir ürününün barkod alanına SIFIRSIZ "123", birim KG yaz. Terazide 00123 koduyla tart, etiketi kasada okut → Peynir doğru kg ile sepete girer (önceden "Ürün Bulunamadı" çıkıyordu). Aynısını Mal Alımı ve İade → Ürün Ara'da dene.
+67. Aynı peyniri iki kez tart (ör. 0,350 + 0,425) ve ikisini de okut → tek satır, miktar tam 0,775 (0,7749999 gibi küsurat yok), tutar doğru.
+68. Terazide sistemde OLMAYAN bir kodla (ör. 00999) etiket bas, kasada okut → "Terazi Ürünü Kayıtlı Değil — kod 00999, ağırlık …" penceresi. "Ürün Ekle" de → ürün formunda barkod alanında 00999 yazar (13 haneli barkod DEĞİL). Birimi KG seçip kaydet → ürün tartılan ağırlıkla sepete girer.
+69. Birimi ADET olan bir ürünün barkoduna terazi kodu yaz, terazi etiketini okut → "Birim Uyuşmuyor" penceresi, tutar gösterilir. "Vazgeç" → sepete bir şey girmez. "0,450 Olarak Ekle" → girer.
+70. İade → Hızlı İade sekmesinde terazi etiketi ya da birimi KG olan ürün okut → EKLENMEZ, kırmızı uyarı: "tartılı ürün — Ürün Ara sekmesini kullanın". Ürün Ara sekmesinde aynı etiket → miktar kutusu 0,450 dolu gelir.
+71. Birimi GRAM olan ürüne terazi etiketi okut → miktar 450 (gram) girer, kg değil.
+72. Mal Alımı'nda aynı ürünü iki kez okut → miktar kutusunda 2 YAZAR (önceden kutu 1 kalıyor, kaydedilen 2 oluyordu).
+
+## M. Terazi altyapısı — cihazsız deneme (2026-11-26)
+73. Menü → Terazi Ayarları açılır (Yazıcı Ayarları'nın altında). Etiket dene kutusuna bir terazi etiketi okut → "Çöz": ürün kodu, ağırlık ve eşleşen ürün adı görünür; ürün yoksa "barkod alanına 00123 yazın" der. Önekleri "27, 28" yapıp 21 ile başlayan etiketi dene → "terazi öneki değil".
+74. Değer türünü "Fiyat (kuruş)" yap, Kaydet. Fiyatlı etiket (ör. 45,00 TL, ürün 100 TL/kg) okut → sepete 0,450 kg girer. Sonra "Ağırlık"a geri al, Kaydet (yoksa ağırlıklı etiketler yanlış çözülür!).
+75. Bağlantı: Deneme terazisi → Kaydet ve Bağlan → Canlı Durum "Bağlı — veri geliyor", ham veri akıyor. "1,250 Koy" → kısa süre sarı "Ürün oynuyor", sonra yeşil "SABİT 1,250 kg".
+76. Kasada birimi KG ürün okut → pencerenin üstünde canlı şerit; miktar kutusu 1,250 dolar; Enter → sepete 1,250. Aynı ürünü tekrar okut → şerit "Önce teraziyi boşaltın", kutu BOŞ kalır (çift satış yok). Ayarlardan "Boşalt", sonra yeniden "Koy" → yeni tartım gelir.
+77. Kg penceresinde elle 2 yaz → terazi değişse de kutu 2 kalır. Bağlantıyı "Kapalı" yap → şerit hiç çıkmaz, pencere eskisi gibi.
+78. Protokolü CAS / Toledo, şekli Sürekli / Sorgu yapıp tekrar dene → hepsinde ağırlık gelir. Deneme terazisindeyken Ağ seçip yanlış IP yaz → "bağlanamadı", kasa elle girişle çalışmaya devam eder.
+79. İade → Ürün Ara: KG ürün seç → miktar kutusunda ⚖ düğmesi; basınca sabit ağırlık yazar. Mal Alımı KG kalemde de aynı.
+80. (Terazi alınınca) Gerçek terazi: COM / USB / Ağ seç, kılavuzdaki hız ve parite; ham veride çerçeveler görünmeli. Ağırlık gelmiyorsa ham veriyi gönder.
+
+## N. Ürün kaydet — doldurma (2026-11-26)
+81. Yeni Ürün → Ana Grup'a harf harf yeni grup yaz → imleç kutuda kalır (önceden Satış Fiyatı'na atlıyordu). "Süt" yazıp Enter → "Süt Ürünleri"ne DÖNÜŞMEZ.
+82. Yeni Ürün → ad yaz (ör. "Ülker Fındıklı Gofret"), kutudan çık → grup / marka benzer ürünlerden dolar, "Benzer ürünlerden: …" yazar; KDV/birim DEĞİŞMEZ, yalnız "Kontrol edin: benzerlerinde KDV %1" der. Kayıtlı bir ürünün adını aynen yaz → "Bu adla kayıtlı ürün var" uyarısı.
+83. Kategori → "Grup Öner" → grup (ve yeni üründe birim/KDV) önerilir, ne yazıldığı bildirilir.
+84. Barkod okut (Barkod kutusundaki tarayıcı): kayıtlı bir ürünün barkodu → "Bu barkod kayıtlı — Ürünü Aç" sorar; Aç → o ürünün düzenleme ekranı. Yeni barkod → yalnız barkod/kod yazılır (anahtar yoksa "Yeni barkod — bilgileri girin").
+85. (Gemini anahtarı varken) ⋮ → Faturadan Ürün Ekle → listede alış fiyatı ve KDV görünür, satıra dokununca o ürün yüklenir: fiyat ALIŞ (KDV hariç) kutusuna gider, Satış Fiyatı boş kalır ("Satış fiyatını girin"), birim tanımlı birimlerden, KDV kutusu faturadaki oran. Faturadaki stok kodu barkod kutusuna YAZILMAZ. Windows'ta da çalışmalı.
+86. Anahtar yokken Faturadan / Kamera → "Gemini API anahtarı gerekli" der.
 
 ## H. Güvenlik (senin tarafında)
 34. Supabase service anahtarını yenile (sohbete yapıştırılmıştı).

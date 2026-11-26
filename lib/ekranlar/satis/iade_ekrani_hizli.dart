@@ -26,12 +26,28 @@ extension _HizliTabExt on _IadeEkraniState {
     // 🔴 DÜZELTME (Madde 34 — Barkod/POS denetimi, 2026-09-20): terazi
     // barkodu (13 hane, gömülü ürün kodu+ağırlık) ÖNCEDEN burada da
     // literal aranıyordu, hiç eşleşmiyordu — bkz. _barkodOku()'daki AYNI
-    // düzeltme. Bu akış adet-bazlı olduğundan (_HizliItem.adet: int),
-    // gömülü ağırlık ÖN-DOLDURULMUYOR — sadece doğru ürünü bulmak için
-    // kullanılıyor.
-    final aranacakKod = BarkodServisi.tartimBarkodCoz(barkod)?.urunKodu ?? barkod;
-    final urun = await _urunDepo.barkodlaGetir(aranacakKod);
+    // düzeltme.
+    //
+    // 🔴 DÜZELTME (terazi denetimi, 2026-11-26): bu akış ADET bazlı
+    // (_HizliItem.adet: int). Tartılı ürün buraya düşünce 0,450 kg peynir
+    // "1" sayılıyor, 1 KG'NIN PARASI iade ediliyordu. Terazi barkodu ve
+    // birimi KG/GRAM olan ürünler artık burada KABUL EDİLMEZ; kasiyer
+    // ağırlıkla iade yapılan "Ürün Ara" sekmesine yönlendirilir.
+    final b = BarkodServisi.normalizeEt(barkod);
+    final tartim = BarkodServisi.tartimBarkodCoz(b);
+    final urun = (tartim == null
+            ? null
+            : await _urunDepo.teraziUrunuGetir(tartim.urunKodu)) ??
+        await _urunDepo.barkodlaGetir(b);
     if (!mounted) return;
+    if (urun != null &&
+        (tartim != null || teraziBirimi(urun.birimAdi) != TeraziBirimi.uyumsuz)) {
+      _msg(
+          '${urun.urunAdi} tartılı ürün — Hızlı İade adet sayar. '
+          'Ağırlıkla iade için "Ürün Ara" sekmesini kullanın',
+          err: true);
+      return;
+    }
     if (urun != null) {
       setState(() {
         // Aynı barkod tekrar gelirse üstüne ilave et

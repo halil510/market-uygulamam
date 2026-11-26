@@ -79,9 +79,21 @@ class ExcelIceAktarYardimcisi {
           _sonucSatiri('Güncellenen Ürün', sonuc.guncellenen, TsRenk.bilgi),
           if (sonuc.indirimliKaydedilen > 0)
             _sonucSatiri('Otomatik İndirimli', sonuc.indirimliKaydedilen, TsRenk.uyari),
+          if (sonuc.dusukFiyatKorunan > 0)
+            _sonucSatiri('Fiyatı Korunan', sonuc.dusukFiyatKorunan, TsRenk.bilgi),
           if (sonuc.hatali > 0) _sonucSatiri('Hatalı Satır', sonuc.hatali, TsRenk.hata),
           const SizedBox(height: 8),
           Text('Toplam ${sonuc.toplam} satır işlendi'),
+          if (sonuc.dusukFiyatKorunan > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                '${sonuc.dusukFiyatKorunan} üründe Excel fiyatı mevcut fiyattan düşük '
+                'olduğu için fiyata dokunulmadı (fiyat yalnız artar).',
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 11),
+              ),
+            ),
           if (sonuc.indirimliKaydedilen > 0)
             Container(
               margin: const EdgeInsets.only(top: 10),

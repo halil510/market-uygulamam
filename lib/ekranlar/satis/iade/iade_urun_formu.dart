@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../../modeller/urun_model.dart';
 import '../../../cekirdek/utils/para_utils.dart';
 import '../../../tasarim_sistemi/tasarim_sistemi.dart';
+import '../../../widgetlar/terazi/terazi_al_dugmesi.dart';
 
 class IadeUrunFormu extends StatelessWidget {
   final UrunModel urun;
@@ -181,10 +182,17 @@ class IadeUrunFormu extends StatelessWidget {
               FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))
             ],
             onChanged: (_) => onDegisti(),
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
                 labelText: 'İade Miktarı',
-                prefixIcon: Icon(Icons.production_quantity_limits, size: 18),
-                border: OutlineInputBorder(
+                prefixIcon: const Icon(Icons.production_quantity_limits, size: 18),
+                // Canlı terazi açık + ürün KG/GRAM → "Teraziden al".
+                suffixIcon: TeraziAlDugmesi.gosterilsin(urun.birimAdi)
+                    ? TeraziAlDugmesi(
+                        birimAdi: urun.birimAdi,
+                        ctrl: miktarCtrl,
+                        onDoldu: onDegisti)
+                    : null,
+                border: const OutlineInputBorder(
                     borderRadius: BorderRadius.all(Radius.circular(10))),
                 isDense: true),
           )),

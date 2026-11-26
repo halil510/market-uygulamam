@@ -2,6 +2,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../../cekirdek/utils/para_utils.dart';
+import '../../cekirdek/utils/terazi_yardimci.dart';
 import '../../modeller/urun_model.dart';
 import '../../modeller/cari_model.dart';
 import '../../modeller/sepet_model.dart';
@@ -250,7 +251,8 @@ class Sepet extends _$Sepet {
         : liste.indexWhere((k) => identical(k.urun, urun));
     if (idx >= 0) {
       final mevcut = liste[idx];
-      final yeniMiktar = mevcut.miktar + adet;
+      // 3 ondalık (gram): iki tartım toplanınca 0.7749999… artığı kalmasın.
+      final yeniMiktar = miktarYuvarla(mevcut.miktar + adet);
       final yeniFiyat = fiyatOverride ??
           (_elleDegistirilmisMi(mevcut)
               ? mevcut.birimFiyat

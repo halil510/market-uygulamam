@@ -67,7 +67,7 @@ extension _UrunListeKartlarExt on _UrunListeEkraniState {
                 }
               },
               child:
-                  Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 // Avatar / resim
                 GestureDetector(
                   onTap: () => _resimBuyut(u.resimYolu),
@@ -114,20 +114,33 @@ extension _UrunListeKartlarExt on _UrunListeEkraniState {
                   ),
                 ),
                 const SizedBox(width: 12),
-                // ORTA — ürün adı + stok + alış + grup
+                // SAĞ TARAF: üstte ürün adı (kartın TAM genişliği, 2 satır),
+                // altında stok/alış + fiyat, en altta grup + ikonlar.
+                // (2026-11-24 kullanıcı: "ürün adı tam okunmuyor" — ad fiyat
+                // sütunuyla aynı satırı paylaşıp tek satırda kesiliyordu;
+                // "BORNOVA TOZ Ş…" gibi iki ürün ayırt edilemiyordu.)
                 Expanded(
                     child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                      // Ürün adı — uzun isimler için tüm genişlik
-                      Text(u.urunAdi,
-                          style: const TextStyle(
-                              fontWeight: FontWeight.w700, fontSize: 14.5),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis),
-                      const SizedBox(height: 6),
-                      // Stok rozeti + Alış fiyatı — isim altında, yan yana
-                      Row(children: [
+                  Text(u.urunAdi,
+                      key: const ValueKey('urun_liste_ad'),
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14.5,
+                          height: 1.25),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis),
+                  const SizedBox(height: 6),
+                  // 2. satır: solda stok + alış, sağda satış fiyatı + kâr
+                  Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                    Expanded(
+                      // Stok rozeti + Alış fiyatı (sığmazsa alt satıra geçer)
+                      child: Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
                         Container(
                           padding: const EdgeInsets.symmetric(
                               horizontal: 8, vertical: 3),
@@ -141,24 +154,51 @@ extension _UrunListeKartlarExt on _UrunListeEkraniState {
                                   fontWeight: FontWeight.w800,
                                   color: stokRenk)),
                         ),
-                        const SizedBox(width: 8),
-                        Flexible(
-                            child: Text(
-                                'Alış: ${ParaUtils.formatla(u.alisFiyatKdvDahil)}',
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                    fontSize: 11.5,
-                                    color: TsRenk.metinIkincil(context)))),
+                        Text(
+                            'Alış: ${ParaUtils.formatla(u.alisFiyatKdvDahil)}',
+                            style: TextStyle(
+                                fontSize: 11.5,
+                                color: TsRenk.metinIkincil(context))),
                       ]),
+                    ),
+                    const SizedBox(width: 8),
+                    Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                      Text(ParaUtils.formatla(u.satisFiyati),
+                          key: const ValueKey('urun_liste_fiyat'),
+                          style: const TextStyle(
+                              fontWeight: FontWeight.w900,
+                              fontSize: 16,
+                              color: TsRenk.primary)),
+                      if (u.karOrani > 0) ...[
+                        const SizedBox(height: 3),
+                        Text('%${u.karOrani.toStringAsFixed(1)} ▲',
+                            style: const TextStyle(
+                                fontSize: 10,
+                                color: TsRenk.basarili,
+                                fontWeight: FontWeight.w600)),
+                      ],
+                    ]),
+                  ]),
+                  const SizedBox(height: 6),
+                  // 3. satır: solda grup + ek alanlar, sağda ikonlar
+                  Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                    Expanded(
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
                       if (u.anaGrup != null) ...[
-                        const SizedBox(height: 6),
-                        Container(
+                                                Container(
                           padding: const EdgeInsets.symmetric(
                               horizontal: 6, vertical: 2),
                           decoration: BoxDecoration(
                               color: TsRenk.zemin(TsRenk.bilgi),
                               borderRadius: BorderRadius.circular(4)),
                           child: Text(u.anaGrup!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                   fontSize: 10,
                                   color: TsRenk.bilgi,
@@ -230,28 +270,8 @@ extension _UrunListeKartlarExt on _UrunListeEkraniState {
                         ]),
                       ],
                     ])),
-                const SizedBox(width: 10),
-                // SAĞ — satış fiyatı + kar + ikonlar
-                Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(ParaUtils.formatla(u.satisFiyati),
-                          style: const TextStyle(
-                              fontWeight: FontWeight.w900,
-                              fontSize: 16,
-                              color: TsRenk.primary)),
-                      if (u.karOrani > 0) ...[
-                        const SizedBox(height: 3),
-                        Text('%${u.karOrani.toStringAsFixed(1)} ▲',
-                            style: const TextStyle(
-                                fontSize: 10,
-                                color: TsRenk.basarili,
-                                fontWeight: FontWeight.w600)),
-                      ],
-                      const SizedBox(height: 8),
-                      // 2 ikon — aralık genişletildi
-                      Row(mainAxisSize: MainAxisSize.min, children: [
+                    const SizedBox(width: 8),
+                    Row(mainAxisSize: MainAxisSize.min, children: [
                         GestureDetector(
                           onTap: () => _hizliBilgiGoster(u),
                           child: Container(
@@ -300,7 +320,8 @@ extension _UrunListeKartlarExt on _UrunListeEkraniState {
                           ),
                         ),
                       ]),
-                    ]),
+                  ]),
+                ])), // sağ taraf (ad + alt satır)
               ]),
             ),
           );

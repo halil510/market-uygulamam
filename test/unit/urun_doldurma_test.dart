@@ -174,4 +174,44 @@ void main() {
       expect(birimEsle('', tanimli), isNull);
     });
   });
+
+  // Canlı denemedeki gerçek fatura satırları (hatalar/fatura.html.pdf).
+  group('Fatura fiyatı: koli + iskonto → adet başına net', () {
+    test('SUCUK 180G (12), koli 2.155,92 ₺, %7 iskonto → adet 167,08', () {
+      final f = faturaFiyatiCoz(
+        ad: 'ANADOLU LEZZETİ SUCUK IİG 180G (12)',
+        birim: 'Koli',
+        birimFiyat: 2155.92,
+        iskontoOrani: 7,
+      );
+      expect(f.koliMi, isTrue);
+      expect(f.koliIci, 12);
+      expect(f.adetFiyati, 167.08); // 2155,92 × 0,93 = 2005,01 ÷ 12
+      expect(f.ad, 'ANADOLU LEZZETİ SUCUK IİG 180G'); // "(12)" ad değil
+      expect(f.uyari, isNull);
+    });
+
+    test('koli içi okunamazsa fiyat YAZILMAZ, uyarı verilir', () {
+      final f = faturaFiyatiCoz(ad: 'KASAP SUCUK 300G', birim: 'KOLİ', birimFiyat: 3401.52, iskontoOrani: 10);
+      expect(f.koliMi, isTrue);
+      expect(f.adetFiyati, isNull);
+      expect(f.uyari, contains('koli içi adet okunamadı'));
+    });
+
+    test("12'li / x24 yazımı da koli içi sayılır", () {
+      expect(faturaFiyatiCoz(ad: "Çay Bardağı 12'li", birim: 'Koli', birimFiyat: 120).koliIci, 12);
+      expect(faturaFiyatiCoz(ad: 'Su 0,5 L x24', birim: 'Kasa', birimFiyat: 96).adetFiyati, 4.0);
+    });
+
+    test('adet birimli satır: yalnız iskonto düşülür, ad aynen kalır', () {
+      final f = faturaFiyatiCoz(ad: 'Deterjan (3)', birim: 'Adet', birimFiyat: 100, iskontoOrani: 10);
+      expect(f.koliMi, isFalse);
+      expect(f.adetFiyati, 90.0);
+      expect(f.ad, 'Deterjan (3)');
+    });
+
+    test('fiyatsız satır', () {
+      expect(faturaFiyatiCoz(ad: 'X', birim: 'Adet', birimFiyat: 0).adetFiyati, isNull);
+    });
+  });
 }

@@ -246,3 +246,80 @@ String? birimEsle(String? ham, List<String> tanimli) {
   }
   return null;
 }
+
+/// Fatura satırından ADET başına NET alış fiyatı.
+/// Canlı fatura denemesinde bulundu (2026-11-26): toptancı faturasında birim
+/// "Koli", fiyat KOLİ başına ve iskontolu ("SUCUK 180G (12)", 2.155,92 ₺,
+/// %7 iskonto). Önceden koli brüt fiyatı ürünün (adet) alış fiyatı olarak
+/// yazılıyordu.
+class FaturaFiyati {
+  /// Adet başına net alış (KDV hariç); hesaplanamadıysa null.
+  final double? adetFiyati;
+
+  /// Koli içi adet (birim koli/kasa ise ve addan okunabildiyse).
+  final int? koliIci;
+
+  /// Koli tipi birim mi (Koli, Kasa, Kutu, Balya)?
+  final bool koliMi;
+
+  /// Koli adedi ("(12)") ayıklanmış ürün adı.
+  final String? ad;
+
+  /// Kullanıcıya söylenecek not (ör. koli içi bulunamadı).
+  final String? uyari;
+
+  const FaturaFiyati({
+    this.adetFiyati,
+    this.koliIci,
+    this.koliMi = false,
+    this.ad,
+    this.uyari,
+  });
+}
+
+const _koliBirimleri = {'koli', 'kl', 'kol', 'kasa', 'ks', 'kutu', 'balya'};
+
+FaturaFiyati faturaFiyatiCoz({
+  required String? ad,
+  required String? birim,
+  required double? birimFiyat,
+  double? iskontoOrani,
+}) {
+  final temizAd = ad?.trim();
+  if (birimFiyat == null || birimFiyat <= 0) return FaturaFiyati(ad: temizAd);
+  final isk = iskontoOrani ?? 0;
+  final net = (isk > 0 && isk < 100) ? birimFiyat * (1 - isk / 100) : birimFiyat;
+  final b = aramaNormalize(birim?.trim() ?? '').replaceAll('.', '');
+  if (!_koliBirimleri.contains(b)) {
+    return FaturaFiyati(adetFiyati: _yuvarla(net), ad: temizAd);
+  }
+  // Koli içi adet: adın sonundaki "(12)" ya da "12'li / 12li / x12".
+  int? ic;
+  var yeniAd = temizAd;
+  final parantez = RegExp(r'\s*\((\d{1,3})\)\s*$').firstMatch(temizAd ?? '');
+  if (parantez != null) {
+    ic = int.parse(parantez.group(1)!);
+    yeniAd = temizAd!.substring(0, parantez.start).trim();
+  } else {
+    final li = RegExp(r"(?:^|\s)(?:x\s*(\d{1,3})|(\d{1,3})\s*['’]?\s*(?:li|lı|lu|lü))(?=\s|$)",
+            caseSensitive: false)
+        .firstMatch(temizAd ?? '');
+    if (li != null) ic = int.parse(li.group(1) ?? li.group(2)!);
+  }
+  if (ic == null || ic < 2) {
+    return FaturaFiyati(
+      koliMi: true,
+      ad: temizAd,
+      uyari: 'Faturada fiyat ${birim ?? 'koli'} başına (${_yuvarla(net)} ₺, iskontolu) — '
+          'koli içi adet okunamadı, adet alış fiyatını elle girin',
+    );
+  }
+  return FaturaFiyati(
+    adetFiyati: _yuvarla(net / ic),
+    koliIci: ic,
+    koliMi: true,
+    ad: yeniAd,
+  );
+}
+
+double _yuvarla(double v) => (v * 100).roundToDouble() / 100;

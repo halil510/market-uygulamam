@@ -25,6 +25,7 @@
 // Çalışan model bulununca hafızada tutulur; sonraki isteklerde
 // doğrudan o kullanılır (her seferinde baştan denemez).
 import 'package:flutter/foundation.dart';
+import 'package:google_generative_ai/google_generative_ai.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class AiModelSecici {
@@ -41,11 +42,22 @@ class AiModelSecici {
   /// NOT: Bu liste bir TAHMİN değil, Google'ın kendi geçiş
   /// dokümantasyonundan alındı (Firebase AI Logic, 2026-03/04):
   /// "update to a newer model like gemini-2.5-flash-lite".
+  ///
+  /// 🔴 GÜNCELLEME (2026-11-26, CANLI DENEME — bu bilgisayardaki yeni
+  /// anahtarla ListModels + tek tek deneme): gemini-2.5-flash ve
+  /// 2.5-flash-lite "no longer available to new users", gemini-2.0-flash
+  /// tamamen kapalı, gemini-flash-latest 503 "high demand". Yeni anahtarla
+  /// hiçbir AI özelliği (fatura okuma dahil) çalışmıyordu. ÇALIŞAN:
+  /// gemini-3.5-flash, 3.5-flash-lite, 3.1-flash-lite, flash-lite-latest.
+  /// Eski anahtarlarda 2.5 hâlâ açık olabilir → listenin sonunda kalır.
   static const List<String> yedekModeller = [
-    'gemini-2.5-flash-lite',  // Google'ın resmi geçiş önerisi
-    'gemini-2.5-flash',       // önceki varsayılan (yeni projelerde kapalı)
-    'gemini-flash-latest',    // takma ad — deneysel ama son çare olarak çalışır
-    'gemini-2.0-flash',       // eski kararlı
+    'gemini-3.5-flash',
+    'gemini-3.5-flash-lite',
+    'gemini-3.1-flash-lite',
+    'gemini-flash-latest',      // takma ad (yoğunlukta 503 verebilir)
+    'gemini-flash-lite-latest', // takma ad
+    'gemini-2.5-flash',         // eski anahtarlar için
+    'gemini-2.5-flash-lite',
   ];
 
   /// Bu oturumda çalıştığı doğrulanmış model.
@@ -133,6 +145,46 @@ class AiModelSecici {
   }
 
   /// Ayardaki mevcut model adı (arayüzde göstermek için).
+  /// Google tarafında GEÇİCİ yoğunluk / sunucu hatası (503, 500,
+  /// "high demand", "overloaded") — modele özel, sıradaki model denenir.
+  static bool yogunlukHatasi(Object e) {
+    final k = e.toString().toLowerCase();
+    return k.contains('[503]') ||
+        k.contains('unavailable') ||
+        k.contains('high demand') ||
+        k.contains('overloaded') ||
+        k.contains('[500]') ||
+        k.contains('internal error');
+  }
+
+  /// Gemini'den metin üretir; model kapalı/yoğunsa sıradaki modeli dener.
+  /// Hepsi başarısızsa SON hatayı fırlatır (çağıran nedenini gösterebilsin).
+  static Future<String> uret(
+    String apiKey,
+    List<Content> icerik, {
+    Duration sure = const Duration(seconds: 20),
+    bool json = true,
+  }) async {
+    Object? son;
+    for (final modelAdi in await adaylar()) {
+      try {
+        final model = GenerativeModel(
+          model: modelAdi,
+          apiKey: apiKey,
+          generationConfig:
+              json ? GenerationConfig(responseMimeType: 'application/json') : null,
+        );
+        final r = await model.generateContent(icerik).timeout(sure);
+        calistiIsaretle(modelAdi);
+        return r.text?.trim() ?? '';
+      } catch (e) {
+        son = e;
+        if (!modelYokHatasi(e) && !yogunlukHatasi(e)) rethrow;
+      }
+    }
+    throw son ?? StateError('Gemini modeli yok');
+  }
+
   static Future<String?> mevcutAyar() async {
     await _ayarOku();
     return _kullaniciModeli;

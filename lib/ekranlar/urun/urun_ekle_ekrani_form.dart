@@ -490,7 +490,18 @@ extension _UrunEkleFormExt on _UrunEkleEkraniState {
 
     if (!sadeceBos) _aiDoldurulanAlanlar.clear();
 
-    final ad = _metin(b['urun_adi']);
+    // Fatura satırı: adet başına NET fiyat, koli içi adet ("(12)") ve
+    // koli birimi ayrıştırılır (bkz. faturaFiyatiCoz).
+    final ff = alisAl
+        ? faturaFiyatiCoz(
+            ad: _metin(b['urun_adi']),
+            birim: _metin(b['birim_adi']),
+            birimFiyat: (b['alis_fiyat'] as num?)?.toDouble(),
+            iskontoOrani: (b['iskonto_orani'] as num?)?.toDouble(),
+          )
+        : null;
+
+    final ad = ff?.ad ?? _metin(b['urun_adi']);
     if (ad != null && (!sadeceBos || _bosAlan('urunAdi'))) {
       _urunAdiGuncelle(ad);
       yazilan.add('Ad');
@@ -525,7 +536,16 @@ extension _UrunEkleFormExt on _UrunEkleEkraniState {
     }
 
     final birimHam = _metin(b['birim_adi']);
-    if (birimHam != null && (!sadeceBos || !_birimElle)) {
+    if (ff != null && ff.koliMi) {
+      // Koli fatura birimidir, ürünün satış birimi değil: birime dokunulmaz,
+      // koli içi adet toptan alanına yazılır.
+      if (ff.koliIci != null) {
+        _satisBirimiTipi = 'adet';
+        _koliBirimAdi = aramaNormalize(birimHam ?? '').startsWith('kas') ? 'Kasa' : 'Koli';
+        _c['koliIciMiktar']?.text = '${ff.koliIci}';
+        yazilan.add('$_koliBirimAdi içi: ${ff.koliIci} adet');
+      }
+    } else if (birimHam != null && (!sadeceBos || !_birimElle)) {
       final bb = _birimUygula(birimHam);
       if (bb != null) {
         yazilan.add('Birim: $bb');
@@ -534,12 +554,15 @@ extension _UrunEkleFormExt on _UrunEkleEkraniState {
       }
     }
 
-    if (alisAl) {
-      final alis = b['alis_fiyat'];
-      if (alis is num && alis > 0 && (!sadeceBos || _bosAlan('alisFiyat'))) {
-        _c['alisFiyat']?.text = _sayiMetni(alis.toDouble());
-        yazilan.add('Alış (KDV hariç): ${ParaUtils.formatla(alis.toDouble())}');
+    if (ff != null) {
+      final alis = ff.adetFiyati;
+      if (alis != null && alis > 0 && (!sadeceBos || _bosAlan('alisFiyat'))) {
+        _c['alisFiyat']?.text = _sayiMetni(alis);
+        final isk = (b['iskonto_orani'] as num?) ?? 0;
+        yazilan.add('Alış (KDV hariç${isk > 0 ? ', %${isk.toStringAsFixed(0)} iskontolu' : ''}'
+            '${ff.koliIci != null ? ', adet başına' : ''}): ${ParaUtils.formatla(alis)}');
       }
+      if (ff.uyari != null) uyari.add(ff.uyari!);
     }
 
     if (yeniBarkod != null) {
@@ -723,9 +746,10 @@ extension _UrunEkleFormExt on _UrunEkleEkraniState {
     final picker = ImagePicker();
     final XFile? resim = await picker.pickImage(
       source: ImageSource.camera,
-      maxWidth: 1200,
-      maxHeight: 1200,
-      imageQuality: 80,
+      // Fatura yazısı küçük: 1200 px / %80'de satırlar okunamıyordu.
+      maxWidth: 2200,
+      maxHeight: 2200,
+      imageQuality: 90,
     );
     if (resim == null || !mounted) return;
 
@@ -736,7 +760,8 @@ extension _UrunEkleFormExt on _UrunEkleEkraniState {
 
     if (!mounted) return;
     if (urunler.isEmpty) {
-      BildirimServisi.uyari(context, 'Resimden ürün bilgisi çıkarılamadı. Lütfen barkod okumayı deneyin veya manuel girin.');
+      BildirimServisi.uyari(context,
+          _ai.sonFaturaHatasi ?? 'Resimden ürün bilgisi çıkarılamadı. Barkod okutun veya elle girin.');
       return;
     }
     final secilen = urunler.length == 1 ? urunler.first : await _faturaUrunSecDialog(urunler);
@@ -844,7 +869,7 @@ extension _UrunEkleFormExt on _UrunEkleEkraniState {
 
     if (!mounted) return;
     if (urunler.isEmpty) {
-      BildirimServisi.uyari(context, 'Ürün bulunamadı veya fatura okunamadı.');
+      BildirimServisi.uyari(context, _ai.sonFaturaHatasi ?? 'Ürün bulunamadı veya fatura okunamadı.');
       return;
     }
     final secilen = urunler.length == 1 ? urunler.first : await _faturaUrunSecDialog(urunler);

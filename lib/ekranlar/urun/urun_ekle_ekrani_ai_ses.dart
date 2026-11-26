@@ -14,8 +14,14 @@ extension _UrunEkleAiSesExt on _UrunEkleEkraniState {
   // (KDV hariç) gösterir — önceden fiyat hiç görünmüyordu ("-").
   Future<Map<String, dynamic>?> _faturaUrunSecDialog(
       List<Map<String, dynamic>> urunler) {
-    String fiyat(Object? v) =>
-        v is num && v > 0 ? '${ParaUtils.formatla(v.toDouble())} (KDV hariç)' : '-';
+    String fiyat(Map<String, dynamic> u) {
+      final v = u['alis_fiyat'];
+      if (v is! num || v <= 0) return '-';
+      final b = (u['birim_adi'] ?? '').toString().trim();
+      final isk = u['iskonto_orani'];
+      final iskMetni = isk is num && isk > 0 ? ', %${isk.toStringAsFixed(0)} isk.' : '';
+      return '${ParaUtils.formatla(v.toDouble())}${b.isEmpty ? '' : ' / $b'} (KDV hariç$iskMetni)';
+    }
     String miktar(Map<String, dynamic> u) {
       final m = u['miktar'];
       if (m is! num || m <= 0) return '';
@@ -43,7 +49,7 @@ extension _UrunEkleAiSesExt on _UrunEkleEkraniState {
               return ListTile(
                 dense: true,
                 title: Text(ad),
-                subtitle: Text('Alış: ${fiyat(u['alis_fiyat'])}$kdv${miktar(u)}'),
+                subtitle: Text('Alış: ${fiyat(u)}$kdv${miktar(u)}'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.pop(ctx, u),
               );

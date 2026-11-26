@@ -1,6 +1,7 @@
 // lib/servisler/ai/ai_vision_servisi.dart
 // SADECE GEMINI KULLANAN VERSİYON – Diğer parse yöntemleri devre dışı
 
+import 'dart:async';
 import 'dart:io';
 import 'ai_model_secici.dart';
 import 'dart:convert';
@@ -66,6 +67,79 @@ class AiVisionServisi {
     _cachedApiKey = key;
   }
 
+  /// Son fatura okumasının başarısızlık NEDENİ (kullanıcıya gösterilir).
+  /// 🔴 ÖNCEDEN her hata (geçersiz anahtar, kota, internet, model yok,
+  /// okunamayan fotoğraf) yutuluyor, ekran hep "ürün bulunamadı" diyordu —
+  /// kullanıcı neyin yanlış olduğunu bilemiyordu.
+  String? sonHata;
+
+  /// Google tarafında geçici yoğunluk / bakım (503, 500, overloaded).
+  static bool yogunlukHatasi(Object e) => AiModelSecici.yogunlukHatasi(e);
+
+  /// Hata → kullanıcıya anlaşılır neden.
+  static String hataNedeni(Object e) {
+    final s = e.toString();
+    final k = s.toLowerCase();
+    if (e is TimeoutException) {
+      return 'Gemini zamanında cevap vermedi (internet yavaş olabilir) — tekrar deneyin.';
+    }
+    if (e is SocketException ||
+        k.contains('failed host lookup') ||
+        k.contains('socketexception') ||
+        k.contains('connection closed') ||
+        k.contains('connection refused')) {
+      return 'İnternet bağlantısı yok — bağlantıyı kontrol edip tekrar deneyin.';
+    }
+    if (k.contains('api key not valid') ||
+        k.contains('api_key_invalid') ||
+        k.contains('invalid api key') ||
+        k.contains('api key expired')) {
+      return 'Gemini API anahtarı geçersiz. ⋮ menü → "API Anahtarını Değiştir" ile yeni anahtar girin.';
+    }
+    if (k.contains('429') ||
+        k.contains('quota') ||
+        k.contains('resource_exhausted') ||
+        k.contains('rate limit') ||
+        k.contains('too many requests')) {
+      return 'Gemini kullanım sınırı doldu (ücretsiz kota). Birkaç dakika sonra tekrar deneyin.';
+    }
+    if (k.contains('permission_denied') ||
+        k.contains('403') ||
+        k.contains('location is not supported')) {
+      return "Gemini bu anahtara izin vermiyor (403). Anahtarı Google AI Studio'da kontrol edin.";
+    }
+    if (yogunlukHatasi(e)) {
+      return 'Gemini sunucuları şu an çok yoğun (Google tarafı, geçici). '
+          'Birkaç dakika sonra tekrar deneyin.';
+    }
+    if (AiModelSecici.modelYokHatasi(e)) return AiModelSecici.tumModellerBasarisizMesaji();
+    final ilk = s.split('\n').first;
+    return 'AI hatası: ${ilk.length > 140 ? '${ilk.substring(0, 140)}…' : ilk}';
+  }
+
+  /// Gemini çağrısı — model kapalı / yoğunsa sıradaki model (ortak yol:
+  /// AiModelSecici.uret). ÖNCEDEN yalnız ilk model deneniyordu.
+  Future<String> _geminiCagir(String apiKey, List<Content> icerik, Duration sure) =>
+      AiModelSecici.uret(apiKey, icerik, sure: sure);
+
+  /// Gemini JSON cevabından ürün listesi: {"urunler":[…]} ya da düz liste.
+  /// Çözülemeyen cevapta null; "ürün yok" cevabında boş liste.
+  @visibleForTesting
+  static List<Map<String, dynamic>>? urunListesiCoz(String jsonStr) {
+    final temiz = jsonStr
+        .replaceAll(RegExp(r'```json\n?'), '')
+        .replaceAll(RegExp(r'\n?```'), '')
+        .trim();
+    if (temiz.isEmpty) return null;
+    final d = jsonDecode(temiz);
+    final liste = d is List ? d : (d is Map ? d['urunler'] : null);
+    if (liste is! List) return d is Map ? <Map<String, dynamic>>[] : null;
+    return liste
+        .whereType<Map>()
+        .map((m) => m.map((k, v) => MapEntry(k.toString(), v)))
+        .toList();
+  }
+
   // ---- ANA METOT (SADECE GEMINI) ----
   Future<List<OcrUrunModel>> faturaFotografindanUrunCikar(dynamic kaynak) async {
     try {
@@ -85,10 +159,24 @@ class AiVisionServisi {
       // doğrudan (OCR atlanarak) Gemini'nin görsel girişine gönderilir.
       // Kullanıcı iki kat daha güvenilir bir sonuç alır, hız/maliyet
       // avantajı olan yol çoğu net fotoğrafta zaten yeterli olacaktır.
+      sonHata = null;
       final apiKey = await _getApiKey();
       if (apiKey == null || apiKey.isEmpty) {
-        if (kDebugMode) debugPrint('Gemini API anahtarı eksik!');
+        sonHata = 'Gemini API anahtarı girilmemiş (⋮ menü → "API Anahtarını Değiştir").';
         return [];
+      }
+
+      // 0. PDF ise DOĞRUDAN Gemini'ye gönder (Gemini PDF okur: tüm sayfalar,
+      // gerçek metin katmanı). ÖNCEDEN yalnız ilk sayfa 200 DPI resme
+      // çevrilip gönderiliyordu — çok sayfalı faturanın 2. sayfası hiç
+      // okunmuyordu. Olmazsa eski yola (ilk sayfayı resme çevirme) düşülür.
+      final pdf = await _pdfBaytlari(kaynak);
+      if (pdf != null) {
+        final pdfSonuc = await _llmIleIcerikten(pdf, 'application/pdf', apiKey);
+        if (pdfSonuc != null && pdfSonuc.isNotEmpty) {
+          sonHata = null;
+          return pdfSonuc.map((json) => OcrUrunModel.fromJson(json)..guven = 0.9).toList();
+        }
       }
 
       // 1. Önce (hızlı/ucuz) cihaz-üstü OCR + metin yapılandırma dene
@@ -124,16 +212,24 @@ class AiVisionServisi {
       // çıkmadıysa: aynı fotoğrafı DOĞRUDAN Gemini'nin görsel girişine
       // gönder (gerçek vision — OCR'ı tamamen atlar).
       final gorselYolu = await _gorselYoluAl(kaynak);
-      if (gorselYolu == null) return [];
+      if (gorselYolu == null) {
+        sonHata ??= 'Dosya okunamadı (resim / PDF açılamadı).';
+        return [];
+      }
       final gorselSonuc = await _llmIleGorseldenCikar(gorselYolu, apiKey);
       if (gorselSonuc != null && gorselSonuc.isNotEmpty) {
+        sonHata = null;
         return gorselSonuc.map((json) => OcrUrunModel.fromJson(json)
           ..guven = 0.85).toList();
       }
 
+      // Hata yoksa Gemini çalıştı ama satır bulamadı → fotoğraf sorunu.
+      sonHata ??= 'Fotoğrafta ürün satırı okunamadı. Faturayı düz bir yere koyup, '
+          'ışıklı ortamda, tablo kadrajı dolduracak kadar yakından çekin.';
       return [];
     } catch (e, st) {
       LogServisi().hata('Fatura okuma hatası: \n$st', hata: e, yigin: st);
+      sonHata = hataNedeni(e);
       return [];
     }
   }
@@ -149,29 +245,6 @@ class AiVisionServisi {
   // ---- GEMINI FALLBACK (Ana yöntem) ----
   Future<List<Map<String, dynamic>>?> _llmIleYapilandir(String hamMetin, String apiKey) async {
     try {
-      final model = GenerativeModel(
-        // 'gemini-1.5-flash' kapatıldı (tüm 1.x serisi, 404 hatası
-        // veriyordu). 🔴 PROFESYONELLEŞTİRME DÜZELTMESİ: bir süre
-        // 'gemini-flash-latest' takma adı kullanıldı ama Google'ın
-        // kendisi bunu "genellikle production için uygun değil,
-        // deneysel, daha kısıtlı rate limit" diye tanımlıyor. Kararlı
-        // 'gemini-2.5-flash' sürümüne geçildi (bkz. ai_genel_asistan.dart).
-        model: await AiModelSecici.ilkAday(),
-        apiKey: apiKey,
-        // 🔴 KÖK NEDEN DÜZELTMESİ (kullanıcı bulgusu — "fatura
-        // fotoğrafından textlere düzgün işlemiyor"): ÖNCEDEN bu model
-        // JSON zorunluluğu OLMADAN çağrılıyordu — "Sadece JSON çıktısı
-        // ver" talimatına RAĞMEN Gemini sık sık JSON'un öncesine/
-        // sonrasına açıklama metni ("İşte çıkardığım ürünler:" gibi)
-        // ekliyordu. Aşağıdaki ```/``` temizleme regex'i SADECE markdown
-        // kod bloğu kalıbını temizliyordu — blok DIŞINDAKİ serbest metni
-        // temizlemiyordu, bu da jsonDecode()'un ATMASINA ve TÜM
-        // faturanın sessizce "çıkarılamadı" sayılmasına yol açıyordu.
-        // responseMimeType: 'application/json' Gemini'yi SADECE geçerli
-        // JSON döndürmeye zorluyor (ai_urun_ekle_servisi.dart'taki diğer
-        // tüm Gemini çağrılarında zaten kullanılan, kanıtlanmış desen).
-        generationConfig: GenerationConfig(responseMimeType: 'application/json'),
-      );
 
       final prompt = '''
 Aşağıda bir faturadan OCR ile okunmuş ham metin var. Bu metni analiz et ve içindeki tüm ürünleri bir JSON listesi olarak çıkar.
@@ -200,31 +273,15 @@ $hamMetin
 Sadece JSON çıktısı ver, başka bir şey yazma. Emin olmadığın alanları null veya 0 bırak.
 ''';
 
-      // Zaman aşımı yoktu: ağ takılınca "Fatura işleniyor" sonsuza dek kalıyordu.
-      final response = await model
-          .generateContent([Content.text(prompt)])
-          .timeout(const Duration(seconds: 25));
-      final jsonStr = response.text?.trim() ?? '';
-
-      if (kDebugMode) {
-        debugPrint('===== GEMİNİ YANITI =====');
-        debugPrint(jsonStr);
-        debugPrint('==========================');
-      }
-
-      // JSON'u temizle
-      final cleanedJson = jsonStr
-          .replaceAll(RegExp(r'```json\n?'), '')
-          .replaceAll(RegExp(r'\n?```'), '')
-          .trim();
-
-      final decoded = jsonDecode(cleanedJson);
-      if (decoded is Map<String, dynamic> && decoded.containsKey('urunler')) {
-        return List<Map<String, dynamic>>.from(decoded['urunler']);
-      }
-      return null;
+      // Zaman aşımı yoktu (ağ takılınca bekleme sonsuzdu); model bulunamazsa
+      // sıradaki model denenir (bkz. _geminiCagir).
+      final jsonStr = await _geminiCagir(
+          apiKey, [Content.text(prompt)], const Duration(seconds: 30));
+      if (kDebugMode) debugPrint('===== GEMİNİ YANITI =====\n$jsonStr');
+      return urunListesiCoz(jsonStr);
     } catch (e, st) {
       LogServisi().hata('Gemini hatası', hata: e, yigin: st);
+      sonHata = hataNedeni(e);
       return null;
     }
   }
@@ -236,28 +293,42 @@ Sadece JSON çıktısı ver, başka bir şey yazma. Emin olmadığın alanları 
   // güvenilir — Gemini'nin kendi görsel-metin anlama yeteneği, ışık/açı
   // sorunlarını OCR'dan çok daha iyi tolere eder.
   Future<List<Map<String, dynamic>>?> _llmIleGorseldenCikar(String gorselYolu, String apiKey) async {
+    final dosya = File(gorselYolu);
+    if (!await dosya.exists()) return null;
+    final bytes = await dosya.readAsBytes();
+    if (bytes.isEmpty) return null;
+    final mimeType = gorselYolu.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
+    return _llmIleIcerikten(bytes, mimeType, apiKey);
+  }
+
+  /// PDF kaynağın baytları (PDF değilse null).
+  Future<Uint8List?> _pdfBaytlari(dynamic kaynak) async {
+    String? path;
+    Uint8List? bytes;
+    if (kaynak is XFile) {
+      path = kaynak.path;
+    } else if (kaynak is File) {
+      path = kaynak.path;
+    } else if (kaynak is PlatformFile) {
+      path = kaynak.path;
+      if (path == null) bytes = await kaynak.readAsBytes();
+    } else if (kaynak is Uint8List) {
+      bytes = kaynak;
+    }
+    if (pdfUzantiliMi(path)) return bytes ?? await File(path!).readAsBytes();
+    if (pdfIcerikliMi(bytes)) return bytes;
+    return null;
+  }
+
+  /// Görsel ya da PDF baytlarını Gemini'ye gönderip ürün satırlarını çıkarır.
+  Future<List<Map<String, dynamic>>?> _llmIleIcerikten(
+      Uint8List bytes, String mimeType, String apiKey) async {
     try {
-      final dosya = File(gorselYolu);
-      if (!await dosya.exists()) return null;
-      final bytes = await dosya.readAsBytes();
-      if (bytes.isEmpty) return null;
 
-      final mimeType = gorselYolu.toLowerCase().endsWith('.png')
-          ? 'image/png'
-          : 'image/jpeg';
-
-      final model = GenerativeModel(
-        model: await AiModelSecici.ilkAday(),
-        apiKey: apiKey,
-        // Bkz. _llmIleYapilandir'daki AYNI düzeltme notu — JSON modu
-        // zorunlu kılınmazsa Gemini görsel yanıtın etrafına açıklama
-        // metni ekleyebiliyor, bu da jsonDecode()'u sessizce bozuyordu.
-        generationConfig: GenerationConfig(responseMimeType: 'application/json'),
-      );
 
       const prompt = '''
 Bu bir marketin/dükkanın tedarikçiden aldığı faturanın veya fiş/irsaliyenin
-fotoğrafıdır. Fotoğrafı dikkatle incele (bulanık, eğik veya soluk olsa
+fotoğrafı ya da PDF'idir (birden çok sayfa olabilir — hepsini oku). Dikkatle incele (bulanık, eğik veya soluk olsa
 bile elinden geleni yap) ve içindeki TÜM ürün satırlarını bir JSON listesi
 olarak çıkar.
 
@@ -288,28 +359,13 @@ null veya 0 bırak. Fotoğrafta hiçbir ürün satırı okunamıyorsa
         TextPart(prompt),
         DataPart(mimeType, bytes),
       ]);
-      final response = await model.generateContent([content])
-          .timeout(const Duration(seconds: 25));
-      final jsonStr = response.text?.trim() ?? '';
-
-      if (kDebugMode) {
-        debugPrint('===== GEMİNİ GÖRSEL YANITI =====');
-        debugPrint(jsonStr);
-        debugPrint('==================================');
-      }
-
-      final cleanedJson = jsonStr
-          .replaceAll(RegExp(r'```json\n?'), '')
-          .replaceAll(RegExp(r'\n?```'), '')
-          .trim();
-
-      final decoded = jsonDecode(cleanedJson);
-      if (decoded is Map<String, dynamic> && decoded.containsKey('urunler')) {
-        return List<Map<String, dynamic>>.from(decoded['urunler']);
-      }
-      return null;
+      // Görsel büyük olabilir; mobil veride 25 sn yetmiyordu.
+      final jsonStr = await _geminiCagir(apiKey, [content], const Duration(seconds: 45));
+      if (kDebugMode) debugPrint('===== GEMİNİ GÖRSEL YANITI =====\n$jsonStr');
+      return urunListesiCoz(jsonStr);
     } catch (e, st) {
       LogServisi().hata('Gemini görsel analizi hatası', hata: e, yigin: st);
+      sonHata = hataNedeni(e);
       return null;
     }
   }

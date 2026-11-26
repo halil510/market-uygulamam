@@ -19,6 +19,10 @@ class AiUrunEkleServisi {
 
   final _vision = AiVisionServisi();
 
+  /// Son fatura / fotoğraf okumasında ürün çıkmadıysa NEDENİ (anahtar
+  /// geçersiz, kota, internet, okunamayan fotoğraf…). Ekran bunu gösterir.
+  String? get sonFaturaHatasi => _vision.sonHata;
+
   Future<List<Map<String, dynamic>>> faturaUrunleriCikar(dynamic dosya) async {
     try {
       final ocrUrunler = await _vision.faturaFotografindanUrunCikar(dosya);
@@ -66,11 +70,6 @@ class AiUrunEkleServisi {
       final apiKey = await _vision.apiKeyGetir();
       if (apiKey == null || apiKey.isEmpty) return {};
 
-      final model = GenerativeModel(
-        model: await AiModelSecici.ilkAday(),
-        apiKey: apiKey,
-        generationConfig: GenerationConfig(responseMimeType: 'application/json'),
-      );
       final prompt = '''
 Bu bir market/perakende ürününün barkod numarası (GTIN/EAN/UPC): "$barkod"
 
@@ -87,10 +86,9 @@ VEYA (sadece gerçekten eminsen):
 {"bilinmiyor": false, "urun_adi": "string", "ana_grup": "kategori",
  "alan1": "marka veya null", "birim_adi": "ADET/KG/LİTRE/PAKET vb."}
 ''';
-      final response = await model.generateContent([Content.text(prompt)])
-          .timeout(const Duration(seconds: 8));
-      final cevapMetni = response.text?.trim();
-      if (cevapMetni == null || cevapMetni.isEmpty) return {};
+      final cevapMetni = (await AiModelSecici.uret(apiKey, [Content.text(prompt)],
+          sure: const Duration(seconds: 8))).trim();
+      if (cevapMetni.isEmpty) return {};
 
       final temiz = cevapMetni.replaceAll(RegExp(r'^```json\s*|\s*```$'), '').trim();
       final json = jsonDecode(temiz) as Map<String, dynamic>;
@@ -135,11 +133,6 @@ VEYA (sadece gerçekten eminsen):
       final apiKey = await _vision.apiKeyGetir();
       if (apiKey == null || apiKey.isEmpty) return null;
 
-      final model = GenerativeModel(
-        model: await AiModelSecici.ilkAday(), // 🔴 kararlı sürüm — bkz. ai_genel_asistan.dart
-        apiKey: apiKey,
-        generationConfig: GenerationConfig(responseMimeType: 'application/json'),
-      );
       final prompt = '''
 Bir markette satılan şu ürünü analiz et: "$urunAdi"
 
@@ -151,10 +144,9 @@ Elektronik, Tekstil, Kırtasiye, Süt Ürünleri, Atıştırmalık, Bebek Ürün
 Ev Gereçleri). Marka biliniyorsa (Ülker, Eti, Pınar, Coca-Cola, vb.) yaz,
 bilinmiyorsa null yaz.
 ''';
-      final response = await model.generateContent([Content.text(prompt)])
-          .timeout(const Duration(seconds: 8));
-      final metin = response.text?.trim();
-      if (metin == null || metin.isEmpty) return null;
+      final metin = (await AiModelSecici.uret(apiKey, [Content.text(prompt)],
+          sure: const Duration(seconds: 8))).trim();
+      if (metin.isEmpty) return null;
 
       final temiz = metin.replaceAll(RegExp(r'^```json\s*|\s*```$'), '').trim();
       final json = jsonDecode(temiz) as Map<String, dynamic>;
@@ -197,11 +189,6 @@ bilinmiyorsa null yaz.
       final apiKey = await _vision.apiKeyGetir();
       if (apiKey == null || apiKey.isEmpty) return null;
 
-      final model = GenerativeModel(
-        model: await AiModelSecici.ilkAday(), // 🔴 kararlı sürüm — bkz. ai_genel_asistan.dart
-        apiKey: apiKey,
-        generationConfig: GenerationConfig(responseMimeType: 'application/json'),
-      );
       final prompt = '''
 Bir market ürün ekleme formunda kullanıcı şunu sesle söyledi: "$metin"
 
@@ -218,10 +205,9 @@ fiyat yirmi beş lira elli" -> {"alan": "alisFiyat", "deger": "25.50"}.
 Hangi alana ait olduğu belirsizse "alan": "urunAdi" yaz (en yaygın
 kullanım budur).
 ''';
-      final response = await model.generateContent([Content.text(prompt)])
-          .timeout(const Duration(seconds: 8));
-      final cevapMetni = response.text?.trim();
-      if (cevapMetni == null || cevapMetni.isEmpty) return null;
+      final cevapMetni = (await AiModelSecici.uret(apiKey, [Content.text(prompt)],
+          sure: const Duration(seconds: 8))).trim();
+      if (cevapMetni.isEmpty) return null;
 
       final temiz = cevapMetni.replaceAll(RegExp(r'^```json\s*|\s*```$'), '').trim();
       final json = jsonDecode(temiz) as Map<String, dynamic>;
@@ -243,11 +229,6 @@ kullanım budur).
     try {
       final apiKey = await _vision.apiKeyGetir();
       if (apiKey == null || apiKey.isEmpty) return null;
-      final model = GenerativeModel(
-        model: await AiModelSecici.ilkAday(),
-        apiKey: apiKey,
-        generationConfig: GenerationConfig(responseMimeType: 'application/json'),
-      );
       final prompt = '''
 Bir market ürün ekleme formunda kullanıcı şunu söyledi/yazdı: "$metin"
 
@@ -264,11 +245,9 @@ Sayılar JSON sayısı olsun (₺/TL/lira kelimesi olmasın, ondalık için nokt
 "Yirmi beş lira elli" -> 25.5. "Kilosu 12" -> satisFiyati 12 ve birim "kilo".
 Hiçbir alana uymuyorsa {} döndür. Sadece JSON yaz.
 ''';
-      final response = await model
-          .generateContent([Content.text(prompt)])
-          .timeout(const Duration(seconds: 10));
-      final cevap = response.text?.trim();
-      if (cevap == null || cevap.isEmpty) return null;
+      final cevap = (await AiModelSecici.uret(apiKey, [Content.text(prompt)],
+          sure: const Duration(seconds: 10))).trim();
+      if (cevap.isEmpty) return null;
       final temiz = cevap.replaceAll(RegExp(r'^```json\s*|\s*```$'), '').trim();
       final json = jsonDecode(temiz);
       return json is Map<String, dynamic> ? json : null;

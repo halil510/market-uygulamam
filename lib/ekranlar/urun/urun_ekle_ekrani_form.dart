@@ -777,7 +777,11 @@ extension _UrunEkleFormExt on _UrunEkleEkraniState {
 
   /// Seçilen fatura satırını forma yazar (fatura KDV'si ve birimi gerçek
   /// bilgidir → yerel önerinin önüne geçer; grup/marka öneriden gelir).
-  Future<void> _faturaSatiriniUygula(Map<String, dynamic> satir, String kaynak) async {
+  Future<void> _faturaSatiriniUygula(
+    Map<String, dynamic> satir,
+    String kaynak, {
+    String? belgeUyarisi,
+  }) async {
     final s = await _aiBilgiUygula(satir, sadeceBos: false, alisAl: true);
     if (!mounted) return;
     final o = await _oneriUygula(_c['urunAdi']?.text.trim() ?? '', aiIle: true);
@@ -786,12 +790,39 @@ extension _UrunEkleFormExt on _UrunEkleEkraniState {
     _doldurmaSonucu(
       kaynak,
       [...s.yazilan, ...o],
-      [...s.uyari, if (_bosAlan('satisFiyati')) 'Satış fiyatını girin'],
+      [
+        ?belgeUyarisi,
+        ...s.uyari,
+        if (_bosAlan('satisFiyati')) 'Satış fiyatını girin',
+      ],
     );
+  }
+
+  /// Fatura okuma sonucu: tek satırsa doğrudan, çoksa seçtirip forma yazar.
+  /// Satır toplamı faturanın ara toplamıyla tutmuyorsa (yanlış okunmuş
+  /// satır) hem seçim penceresinde hem doldurma bildiriminde uyarılır.
+  Future<void> _faturaSonucunuIsle(List<Map<String, dynamic>> urunler, String kaynak) async {
+    final belgeUyarisi = faturaToplamUyarisi(urunler, _ai.sonAraToplam);
+    final secilen = urunler.length == 1
+        ? urunler.first
+        : await _faturaUrunSecDialog(urunler, belgeUyarisi: belgeUyarisi);
+    if (secilen == null || !mounted) return;
+    await _faturaSatiriniUygula(secilen, kaynak, belgeUyarisi: belgeUyarisi);
   }
 
   // ---- KAMERA İLE FATURA / ÜRÜN OKU (AI) ----
   Future<void> _kameraIleOku() async {
+    // Kilit İLK await'ten önce (CLAUDE.md §5.6).
+    if (_faturaOkunuyor) return;
+    _faturaOkunuyor = true;
+    try {
+      await _kameraIleOkuKilitli();
+    } finally {
+      _faturaOkunuyor = false;
+    }
+  }
+
+  Future<void> _kameraIleOkuKilitli() async {
     if (!await _aiAnahtariVarMi()) return;
     final picker = ImagePicker();
     final XFile? resim = await picker.pickImage(
@@ -804,7 +835,10 @@ extension _UrunEkleFormExt on _UrunEkleEkraniState {
     if (resim == null || !mounted) return;
 
     final scaffold = ScaffoldMessenger.of(context);
-    _bekleSnack('Resim işleniyor (OCR/AI)...', 40);
+    // Gösterge işlem bitince kodla kapatılır; süre yalnız üst sınır (önceden
+    // 40-60 sn'de kendiliğinden kapanıyor, okuma sürerken "bir şey olmadı"
+    // sanılıyordu — 2026-11-27 canlı test).
+    _bekleSnack('Fatura okunuyor (AI)… Google yoğunsa 1-2 dk sürebilir', 240);
     final urunler = await _ai.faturaUrunleriCikar(resim);
     scaffold.removeCurrentSnackBar();
 
@@ -814,9 +848,7 @@ extension _UrunEkleFormExt on _UrunEkleEkraniState {
           _ai.sonFaturaHatasi ?? 'Resimden ürün bilgisi çıkarılamadı. Barkod okutun veya elle girin.');
       return;
     }
-    final secilen = urunler.length == 1 ? urunler.first : await _faturaUrunSecDialog(urunler);
-    if (secilen == null || !mounted) return;
-    await _faturaSatiriniUygula(secilen, 'Resimden');
+    await _faturaSonucunuIsle(urunler, 'Resimden');
   }
 
   // ---- BARKOD TARA ----
@@ -905,6 +937,17 @@ extension _UrunEkleFormExt on _UrunEkleEkraniState {
 
   // ---- FATURADAN ÜRÜN EKLE (AI DESTEKLİ) ----
   Future<void> _faturadanUrunEkle() async {
+    // Kilit İLK await'ten önce (CLAUDE.md §5.6).
+    if (_faturaOkunuyor) return;
+    _faturaOkunuyor = true;
+    try {
+      await _faturadanUrunEkleKilitli();
+    } finally {
+      _faturaOkunuyor = false;
+    }
+  }
+
+  Future<void> _faturadanUrunEkleKilitli() async {
     if (!await _aiAnahtariVarMi()) return;
     // Excel burada seçtirilmez: görsel hattı yalnız resim / PDF okur.
     final dosya = await FilePicker.pickFile(
@@ -913,7 +956,7 @@ extension _UrunEkleFormExt on _UrunEkleEkraniState {
     );
     if (dosya == null || !mounted) return;
     final scaffold = ScaffoldMessenger.of(context);
-    _bekleSnack('Fatura işleniyor (OCR/AI)...', 60);
+    _bekleSnack('Fatura okunuyor (AI)… Google yoğunsa 1-2 dk sürebilir', 240);
     final urunler = await _ai.faturaUrunleriCikar(dosya);
     scaffold.removeCurrentSnackBar();
 
@@ -922,9 +965,7 @@ extension _UrunEkleFormExt on _UrunEkleEkraniState {
       BildirimServisi.uyari(context, _ai.sonFaturaHatasi ?? 'Ürün bulunamadı veya fatura okunamadı.');
       return;
     }
-    final secilen = urunler.length == 1 ? urunler.first : await _faturaUrunSecDialog(urunler);
-    if (secilen == null || !mounted) return;
-    await _faturaSatiriniUygula(secilen, 'Faturadan');
+    await _faturaSonucunuIsle(urunler, 'Faturadan');
   }
 
 }

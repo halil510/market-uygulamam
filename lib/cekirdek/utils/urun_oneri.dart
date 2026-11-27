@@ -411,11 +411,25 @@ FaturaFiyati faturaFiyatiCoz({
   // Satır tutarı ÷ miktar: iskonto sütunu okunamadıysa gerçek net fiyat budur.
   // Yalnız birim fiyattan DÜŞÜKSE (ve makul aralıktaysa) kullanılır — tutar
   // KDV dahil yazılmışsa birim fiyattan yüksek çıkar, o zaman dokunulmaz.
+  //
+  // 2026-11-27 (Coca-Cola irsaliyesi, canlı): satırda zincir iskonto vardı
+  // (%4,35 + %32,52 tutar olarak alt satırlarda); AI tek orana (%35,46)
+  // yuvarladı. Satır tutarı orandan hesaplanan fiyatla %2 içinde tutarlıysa
+  // faturanın KENDİ net tutarı esas alınır (kuruş kaymaz).
+  double? satirNet;
   if (toplamTutar != null && toplamTutar > 0 && m != null) {
-    final satirNet = toplamTutar / m;
+    satirNet = toplamTutar / m;
     if (net == null) {
       net = satirNet;
       adimlar.add('${ParaUtils.formatla(toplamTutar)} ÷ ${_oranMetni(m)}');
+    } else if (isk > 0 && (satirNet - net).abs() <= net * 0.02) {
+      net = satirNet;
+      adimlar
+        ..clear()
+        ..add(
+          '${ParaUtils.formatla(birimFiyat!)} − %${_oranMetni(isk)} isk. = '
+          '${ParaUtils.formatla(ParaUtils.yuvarla(satirNet))}',
+        );
     } else if (isk == 0 && satirNet < net * 0.995 && satirNet > net * 0.5) {
       net = satirNet;
       adimlar
@@ -455,6 +469,10 @@ FaturaFiyati faturaFiyatiCoz({
       caseSensitive: false,
     ).firstMatch(temizAd ?? '');
     if (li != null) addan = int.parse(li.group(1) ?? li.group(2)!);
+    // "1X6", "1x12", "P2,5L1X6UB" (Coca-Cola yazımı): 1 × N.
+    final birX = RegExp(r'(?<!\d)1\s*[xX×*]\s*(\d{1,3})(?!\d)')
+        .firstMatch(temizAd ?? '');
+    if (addan == null && birX != null) addan = int.parse(birX.group(1)!);
   }
   if (koliMi) {
     if (parantez != null) yeniAd = temizAd!.substring(0, parantez.start).trim();
@@ -483,6 +501,24 @@ FaturaFiyati faturaFiyatiCoz({
           'Faturada fiyat ${birim ?? 'koli'} başına (${ParaUtils.formatla(ParaUtils.yuvarla(net))}'
           '${isk > 0 ? ', iskontolu' : ''}) — koli içi adet okunamadı, '
           '1 adetin alış fiyatını elle girin (koli fiyatı ÷ koli içi adet)',
+    );
+  }
+  // Fiyat zaten ADET başına mı? (sütun "Adet Fiyatı"): satır tutarı ÷ miktar
+  // ≈ fiyat × koli içi ise fiyat adet başınadır — yeniden BÖLÜNMEZ.
+  if (satirNet != null &&
+      (satirNet - net).abs() > net * 0.02 &&
+      (satirNet - net * ic).abs() <= satirNet * 0.02) {
+    adimlar.add(
+      '(fiyat adet başına, $ic adet = ${ParaUtils.formatla(ParaUtils.yuvarla(satirNet))})',
+    );
+    return _sonuc(
+      net,
+      kdv,
+      fiyatKdvDahil,
+      ad: yeniAd,
+      adimlar: adimlar,
+      koliIci: ic,
+      kaynak: kaynak,
     );
   }
   adimlar.add('÷ $ic adet');
@@ -520,14 +556,19 @@ FaturaFiyati _sonuc(
   } else {
     haric = ParaUtils.yuvarla(adetNet);
     if (kdv != null) {
-      dahil = ParaUtils.yuvarla(ParaUtils.kdvDahilFiyat(adetNet, kdv));
+      // Formda GÖRÜNEN (yuvarlanmış) KDV hariç alıştan: 167,08 × 1,01 =
+      // 168,75 — elle sağlama yapan aynı sonucu bulur, form dinleyicisiyle
+      // (_alisFiyatHesapla) de tutarlı.
+      dahil = ParaUtils.yuvarla(ParaUtils.kdvDahilFiyat(haric, kdv));
     }
   }
   // Özet yalnız gerçek bir hesap varsa (iskonto / bölme): "₺2.155,92 − %7
   // isk. = ₺2.005,01 ÷ 12 adet = ₺167,08". Düz birim fiyat → özet yok.
   String? hesapMetni;
   final birlesik = adimlar.join(' ');
-  if (birlesik.contains('÷') || birlesik.contains('−')) {
+  if (birlesik.contains('÷') ||
+      birlesik.contains('−') ||
+      birlesik.contains('adet başına')) {
     hesapMetni = adimlar.last.contains('=')
         ? birlesik
         : '$birlesik = ${ParaUtils.formatla(adetNet)}';
@@ -547,7 +588,7 @@ FaturaFiyati _sonuc(
 
 String _oranMetni(num v) => v == v.roundToDouble()
     ? v.toStringAsFixed(0)
-    : v.toStringAsFixed(2).replaceFirst(RegExp(r'0$'), '');
+    : v.toStringAsFixed(2).replaceFirst(RegExp(r'0$'), '').replaceAll('.', ',');
 
 /// Fatura satırı haritasından (AiUrunEkleServisi çıktısı: 'alis_fiyat',
 /// 'iskonto_orani', 'miktar', 'toplam_tutar', 'kdv_orani', 'koli_ici_adet',
@@ -572,4 +613,39 @@ FaturaFiyati faturaFiyatiSatirdan(Map<String, dynamic> b) {
     toplamAdet: sayi(b['toplam_adet']),
     fiyatKdvDahil: b['fiyat_kdv_dahil'] == true,
   );
+}
+
+/// Belge sağlaması: satırların net toplamı (iskonto sonrası, KDV hariç)
+/// faturanın alt toplamıyla tutmuyorsa bir satır yanlış okunmuştur.
+/// Canlı deneme 2026-11-27: bulanık Coca-Cola irsaliyesinde AI bir kez
+/// "%17,13"ü "%17,33" okudu (adet alışı 68,19 yerine 68,02) — bu sağlama
+/// farkı (≈1 ₺) yakalar. Kuruş yuvarlama farkı (satır başına 2 kuruş)
+/// uyarı sayılmaz. Hesaplanamazsa (toplam / satır eksik) null.
+String? faturaToplamUyarisi(
+  List<Map<String, dynamic>> satirlar,
+  double? araToplam,
+) {
+  if (araToplam == null || araToplam <= 0 || satirlar.isEmpty) return null;
+  double? sayi(Object? v) => v is num && v > 0 ? v.toDouble() : null;
+  var toplam = 0.0;
+  for (final b in satirlar) {
+    final tutar = sayi(b['toplam_tutar']);
+    if (tutar != null) {
+      toplam += tutar;
+      continue;
+    }
+    final fiyat = sayi(b['alis_fiyat']);
+    final m = sayi(b['miktar']);
+    if (fiyat == null || m == null) return null;
+    final isk = sayi(b['iskonto_orani']) ?? 0;
+    toplam += fiyat * m * (isk < 100 ? 1 - isk / 100 : 1);
+  }
+  toplam = ParaUtils.yuvarla(toplam);
+  final fark = ParaUtils.yuvarla((toplam - araToplam).abs());
+  // Her satır en çok ~1-2 kuruş yuvarlama farkı taşır.
+  final tolerans = 0.03 + 0.02 * satirlar.length;
+  if (fark <= tolerans) return null;
+  return 'Okunan satırların toplamı ${ParaUtils.formatla(toplam)}, faturanın ara toplamı '
+      '${ParaUtils.formatla(araToplam)} (fark ${ParaUtils.formatla(fark)}) — bir satır yanlış '
+      'okunmuş olabilir; fiyatı faturayla karşılaştırın';
 }

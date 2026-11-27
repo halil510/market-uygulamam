@@ -45,7 +45,7 @@ void main() {
     });
 
     test(
-      'KASAP SUCUK 300G (12): 3.401,52 −%10 ÷ 12 → 255,11 / KDV dahil 257,67',
+      'KASAP SUCUK 300G (12): 3.401,52 −%10 ÷ 12 → 255,11 / KDV dahil 257,66',
       () {
         final f = faturaFiyatiCoz(
           ad: 'ANADOLU LEZZETİ KASAP SUCUK. IİG 300G (12)',
@@ -59,7 +59,7 @@ void main() {
         expect(f.koliIci, 12);
         expect(f.koliIciKaynak, 'ad'); // AI koli içi vermese de addan
         expect(f.adetFiyati, 255.11);
-        expect(f.adetFiyatiKdvDahil, 257.67);
+        expect(f.adetFiyatiKdvDahil, 257.66); // 255,11 × 1,01
       },
     );
 
@@ -79,6 +79,176 @@ void main() {
       expect(f.adetFiyati, 167.08);
       expect(f.adetFiyatiKdvDahil, 168.75);
     });
+  });
+
+  // hatalar/fatura kokakola.jpeg — e-İrsaliye, satır altında zincir iskonto
+  // ("** TUR PROM İSK"), KDV yalnız altta (%10), sütun "Adet Fiyatı" ama
+  // değer KASA fiyatı. Beklenen değerler elle: brüt 7.515,36, iskonto
+  // 2.292,76 (Ür.Düz. 2.156,56 + Prom 136,20), ara toplam 5.222,60.
+  group('Coca-Cola irsaliyesi (zincir iskonto, kasa, alt KDV %10)', () {
+    test('CC PET 1L 1x12: 5 kasa, 4.639,80 − 201,83 − 1.443,23 = 2.994,74 ÷ 60 → 49,91', () {
+      // AI iki iskontoyu tek orana yuvarladı (%35,46); satır tutarı esas alınır.
+      final f = faturaFiyatiCoz(
+        ad: 'CC PET 1L 1x12 12xDSI DYS',
+        birim: 'KASA',
+        birimFiyat: 927.96,
+        iskontoOrani: 35.46,
+        miktar: 5,
+        toplamTutar: 2994.74,
+        kdvOrani: 10,
+        koliIciAdet: 12,
+      );
+      expect(f.koliIci, 12);
+      expect(f.adetFiyati, 49.91);
+      expect(f.adetFiyatiKdvDahil, 54.9);
+      expect(f.hesap, contains('%35,46')); // Türkçe virgül
+    });
+
+    test(
+      '6 satırın hepsi: adet alışları ve satır toplamları faturayla tutar',
+      () {
+        // (ad, kasa fiyatı, iskonto %, miktar, net satır, koli içi, beklenen adet)
+        final satirlar = [
+          ('CC PET 1L 1x12 12xDSI DYS', 927.96, 35.46, 5.0, 2994.74, 12, 49.91),
+          (
+            'FAN POR. PET 1L PRO. C+ (ROS) DYS',
+            927.96,
+            32.52,
+            1.0,
+            626.19,
+            12,
+            52.18,
+          ),
+          (
+            'FANTA PORTAKAL PET2L 1X6DYS PXE',
+            447.60,
+            13.67,
+            1.0,
+            386.41,
+            6,
+            64.40,
+          ),
+          (
+            'FT MANGO ANNS P1.5 NBFREMIX DYS',
+            457.80,
+            24.89,
+            1.0,
+            343.85,
+            6,
+            57.31,
+          ),
+          (
+            'FAN OR P2,5L1X6UB DHDE UTC26PXE',
+            493.68,
+            17.13,
+            1.0,
+            409.11,
+            6,
+            68.19,
+          ),
+          (
+            'CC LS P2,5L 1X6UB DHDE UTC26PXE',
+            548.52,
+            15.72,
+            1.0,
+            462.29,
+            6,
+            77.05,
+          ),
+        ];
+        var araToplam = 0.0;
+        for (final s in satirlar) {
+          final f = faturaFiyatiCoz(
+            ad: s.$1,
+            birim: 'KASA',
+            birimFiyat: s.$2,
+            iskontoOrani: s.$3,
+            miktar: s.$4,
+            toplamTutar: s.$5,
+            kdvOrani: 10,
+            koliIciAdet: s.$6,
+          );
+          expect(f.adetFiyati, s.$7, reason: s.$1);
+          araToplam += s.$5;
+        }
+        // Satır netleri toplamı 5.222,59; faturadaki Ara Toplam 5.222,60 —
+        // fark faturanın kendi kuruş yuvarlaması (iskonto toplamı 2.292,76).
+        expect(
+          (araToplam - 5222.60).abs(),
+          lessThanOrEqualTo(0.011),
+        ); // faturadaki Ara Toplam
+      },
+    );
+
+    test('AI koli içi vermezse addaki "1X6" / "P2,5L1X6UB" okunur', () {
+      expect(
+        faturaFiyatiCoz(
+          ad: 'FANTA PORTAKAL PET2L 1X6DYS PXE',
+          birim: 'Kasa',
+          birimFiyat: 447.60,
+        ).koliIci,
+        6,
+      );
+      expect(
+        faturaFiyatiCoz(
+          ad: 'FAN OR P2,5L1X6UB DHDE',
+          birim: 'Kasa',
+          birimFiyat: 493.68,
+        ).koliIci,
+        6,
+      );
+      expect(
+        faturaFiyatiCoz(
+          ad: 'CC PET 1L 1x12 12xDSI',
+          birim: 'Kasa',
+          birimFiyat: 927.96,
+        ).koliIci,
+        12,
+      );
+      // 11X... ya da 1X1 koli içi değildir.
+      expect(
+        faturaFiyatiCoz(
+          ad: 'Kağıt 11X20',
+          birim: 'Koli',
+          birimFiyat: 100,
+        ).koliIci,
+        isNull,
+      );
+    });
+
+    test(
+      'fiyat gerçekten ADET başına yazılmışsa ("Adet Fiyatı") yeniden bölünmez',
+      () {
+        // 1 kasa × 12 adet × 77,33 = 927,96 satır tutarı.
+        final f = faturaFiyatiCoz(
+          ad: 'Kola 1L',
+          birim: 'Kasa',
+          birimFiyat: 77.33,
+          miktar: 1,
+          toplamTutar: 927.96,
+          koliIciAdet: 12,
+          kdvOrani: 10,
+        );
+        expect(f.koliIci, 12);
+        expect(f.adetFiyati, 77.33);
+        expect(f.hesap, contains('adet başına'));
+      },
+    );
+
+    test(
+      'satır tutarı orandan çok farklıysa (yanlış okunmuş) orana güvenilir',
+      () {
+        final f = faturaFiyatiCoz(
+          ad: 'Su (12)',
+          birim: 'Koli',
+          birimFiyat: 120,
+          iskontoOrani: 10,
+          miktar: 1,
+          toplamTutar: 300, // anlamsız
+        );
+        expect(f.adetFiyati, 9.0); // 120 × 0,9 ÷ 12
+      },
+    );
   });
 
   group('Koli içi adet kaynakları', () {
@@ -303,6 +473,71 @@ void main() {
       expect(s, contains('toplam_adet'));
       expect(s, contains('fiyat_kdv_dahil'));
       expect(s, contains('koli içi adet DEĞİLDİR'));
+    });
+  });
+
+  group('Belge sağlaması (satırlar ↔ faturanın ara toplamı)', () {
+    Map<String, dynamic> satir(double tutar) => {'toplam_tutar': tutar};
+    final coke = [2994.74, 626.19, 386.41, 343.85, 409.11, 462.29];
+
+    test(
+      'doğru okunan Coca-Cola: 5.222,59 ↔ 5.222,60 kuruş farkı uyarı DEĞİL',
+      () {
+        expect(faturaToplamUyarisi(coke.map(satir).toList(), 5222.60), isNull);
+      },
+    );
+
+    test('canlıda yanlış okunan satır (409,11 → 408,11) yakalanır', () {
+      final yanlis = [...coke]..[4] = 408.11;
+      final u = faturaToplamUyarisi(yanlis.map(satir).toList(), 5222.60);
+      expect(u, isNotNull);
+      expect(u, contains('yanlış okunmuş olabilir'));
+      expect(u, contains('₺1,01'));
+    });
+
+    test('BİZİMYAKI: 2.005,01 + 3.061,37 = 5.066,38 (Vergiler dahil 5.117,04 − KDV 50,66)', () {
+      expect(
+        faturaToplamUyarisi([satir(2005.01), satir(3061.37)], 5066.38),
+        isNull,
+      );
+    });
+
+    test('satır tutarı yoksa fiyat × miktar × (1 − iskonto) kullanılır', () {
+      final satirlar = [
+        {'alis_fiyat': 100.0, 'miktar': 2.0, 'iskonto_orani': 10.0},
+        {'alis_fiyat': 50.0, 'miktar': 1.0},
+      ];
+      expect(faturaToplamUyarisi(satirlar, 230), isNull);
+      expect(faturaToplamUyarisi(satirlar, 250), isNotNull);
+    });
+
+    test('ara toplam okunamadı / satır eksik → sağlama yapılmaz (null)', () {
+      expect(faturaToplamUyarisi(coke.map(satir).toList(), null), isNull);
+      expect(
+        faturaToplamUyarisi([
+          {'urun_adi': 'X'},
+        ], 100),
+        isNull,
+      );
+    });
+
+    test('Gemini cevabından ara toplam okunur', () {
+      expect(
+        AiVisionServisi.araToplamCoz(
+          '```json\n{"ara_toplam": 5222.6, "urunler": []}\n```',
+        ),
+        5222.6,
+      );
+      expect(
+        AiVisionServisi.araToplamCoz(
+          '{"ara_toplam": "5.222,60", "urunler": []}',
+        ),
+        5222.6,
+      );
+      expect(AiVisionServisi.araToplamCoz('{"urunler": []}'), isNull);
+      expect(AiVisionServisi.araToplamCoz('[{"urun_adi": "X"}]'), isNull);
+      expect(AiVisionServisi.araToplamCoz('bozuk'), isNull);
+      expect(AiVisionServisi.faturaSatirSemasi, contains('ara_toplam'));
     });
   });
 }

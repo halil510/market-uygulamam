@@ -78,6 +78,9 @@ void main() {
       print('ADET : ${f.ad} | koli içi ${f.koliIci} (${f.koliIciKaynak}) | '
           'alış ${f.adetFiyati} / KDV dahil ${f.adetFiyatiKdvDahil} | ${f.hesap ?? ''} | ${f.uyari ?? ''}');
     }
+    final haritalar = satirlar.map(ai.ocrSatiriniCevir).toList();
+    print('ARA TOPLAM: ${v.sonAraToplam} | SAĞLAMA: '
+        '${faturaToplamUyarisi(haritalar, v.sonAraToplam) ?? 'tutuyor'}');
     for (final l in await gecici.query('app_log')) {
       print('LOG  : ${l['mesaj']} | ${(l['hata'] ?? '').toString().split('\n').first}');
     }

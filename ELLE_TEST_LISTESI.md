@@ -115,6 +115,10 @@ Veriler deneme verisi olduğu sürece yıkıcı testler serbest.
 87. (2026-11-27) Faturadan Ürün Ekle → koli satırlı fatura (ör. "SUCUK 180G (12)", 1 Koli, 2.155,92 ₺, %7 isk., KDV %1) → listede "→ 12 adet: 1 adet ₺167,08 (KDV dahil ₺168,75)" yazar. Satıra dokun → Alış (KDV hariç) 167,08, Alış (KDV Dahil) 168,75, Alış KDV %1, "1 Koli Kaç Adet?" 12, ad "(12)" olmadan; bildirimde "Hesap: ₺2.155,92 − %7 isk. = ₺2.005,01 ÷ 12 adet = ₺167,08". Birim ADET kalır (Koli yazılmaz).
 88. Koli içi adedi hiçbir yerde yazmayan koli satırı → alış YAZILMAZ, "koli içi adet okunamadı, 1 adetin alış fiyatını elle girin" uyarısı. Fiş (KDV dahil fiyatlı) okutunca KDV hariç alış geri hesaplanır.
 
+89. (2026-11-27) Faturadan Ürün Ekle → hatalar/fatura kokakola.jpeg (zincir iskontolu, Kasa, KDV yalnız altta %10) → 6 satır; ör. CC PET 1L: 5 Kasa → 1 adet ₺49,91, KDV dahil ₺54,90, koli içi 12; FANTA 2L: ₺64,40 / ₺70,84, koli içi 6. Listede iskonto "%35,46" gibi virgüllü görünür.
+90. Satırlardan biri yanlış okunursa seçim penceresinin üstünde turuncu "Okunan satırların toplamı …, faturanın ara toplamı … — bir satır yanlış okunmuş olabilir" uyarısı çıkar, doldurma bildiriminde de tekrar eder.
+91. Okuma sürerken "Fatura okunuyor (AI)… 1-2 dk sürebilir" göstergesi sonuç gelene kadar kaybolmaz; bu sırada ⋮ → Faturadan Ürün Ekle'ye tekrar basmak ikinci okuma başlatmaz. Google yavaş / kota dolu ise sıradaki model kendiliğinden denenir.
+
 ## H. Güvenlik (senin tarafında)
 34. Supabase service anahtarını yenile (sohbete yapıştırılmıştı).
 35. İşletme hesabı SQL adımlarının sonucunu kontrol et (giriş çalışıyor mu).

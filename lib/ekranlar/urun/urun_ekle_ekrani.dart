@@ -97,6 +97,8 @@ class _UrunEkleEkraniState extends ConsumerState<UrunEkleEkrani> {
   String? _mevcutResimYolu;
   
   bool _hesaplamaCalisiyor = false;
+  /// Fatura okunurken (≈10-30 sn) ikinci basış yeni okuma başlatmasın.
+  bool _faturaOkunuyor = false;
   bool _dropdownlarYuklendi = false;
   // Kullanıcı bulgusu: "satış fiyat değiştiğinde indirimli fiyat eski
   // kalıyor, hızlı satışta o eski indirimi yansıtıyor". _doldur()'ün

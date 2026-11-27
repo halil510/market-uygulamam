@@ -13,13 +13,18 @@ extension _UrunEkleAiSesExt on _UrunEkleEkraniState {
   // kayboluyordu. Artık satıra dokunmak o ürünü seçer. Liste alış fiyatını
   // (KDV hariç) gösterir — önceden fiyat hiç görünmüyordu ("-").
   Future<Map<String, dynamic>?> _faturaUrunSecDialog(
-      List<Map<String, dynamic>> urunler) {
+    List<Map<String, dynamic>> urunler, {
+    String? belgeUyarisi,
+  }) {
     String fiyat(Map<String, dynamic> u) {
       final v = u['alis_fiyat'];
       if (v is! num || v <= 0) return '-';
       final b = (u['birim_adi'] ?? '').toString().trim();
       final isk = u['iskonto_orani'];
-      final iskMetni = isk is num && isk > 0 ? ', %${isk.toStringAsFixed(0)} isk.' : '';
+      // %35,46 gibi kesirli oran yuvarlanıp "%35" gösterilmez.
+      final iskMetni = isk is num && isk > 0
+          ? ', %${isk == isk.roundToDouble() ? isk.toStringAsFixed(0) : isk.toStringAsFixed(2).replaceAll('.', ',')} isk.'
+          : '';
       // Koli satırında forma yazılacak ADET alışı da gösterilir.
       final ff = faturaFiyatiSatirdan(u);
       final adet = ff.koliIci != null && ff.adetFiyati != null
@@ -40,8 +45,29 @@ extension _UrunEkleAiSesExt on _UrunEkleEkraniState {
         title: const Text('Forma yüklenecek ürünü seçin'),
         content: SizedBox(
           width: double.maxFinite,
-          height: 320,
-          child: ListView.separated(
+          height: belgeUyarisi == null ? 320 : 380,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (belgeUyarisi != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.warning_amber_rounded, color: TsRenk.uyari, size: 20),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          belgeUyarisi,
+                          style: const TextStyle(color: TsRenk.uyari, fontSize: 12.5),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              Expanded(
+                child: ListView.separated(
             itemCount: urunler.length,
             separatorBuilder: (_, _) => const Divider(height: 1),
             itemBuilder: (_, i) {
@@ -60,6 +86,9 @@ extension _UrunEkleAiSesExt on _UrunEkleEkraniState {
                 onTap: () => Navigator.pop(ctx, u),
               );
             },
+                ),
+              ),
+            ],
           ),
         ),
         actions: [

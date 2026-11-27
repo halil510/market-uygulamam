@@ -23,6 +23,9 @@ class AiUrunEkleServisi {
   /// geçersiz, kota, internet, okunamayan fotoğraf…). Ekran bunu gösterir.
   String? get sonFaturaHatasi => _vision.sonHata;
 
+  /// Son okunan faturanın alt toplamı (iskonto sonrası, KDV hariç).
+  double? get sonAraToplam => _vision.sonAraToplam;
+
   Future<List<Map<String, dynamic>>> faturaUrunleriCikar(dynamic dosya) async {
     try {
       final ocrUrunler = await _vision.faturaFotografindanUrunCikar(dosya);

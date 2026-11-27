@@ -24,6 +24,8 @@
 //
 // Çalışan model bulununca hafızada tutulur; sonraki isteklerde
 // doğrudan o kullanılır (her seferinde baştan denemez).
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:google_generative_ai/google_generative_ai.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -157,8 +159,30 @@ class AiModelSecici {
         k.contains('internal error');
   }
 
+  /// Kullanım sınırı / kota (429). Ücretsiz katmanda kota MODEL BAŞINA
+  /// tutulur: 3.5-flash'ın günlük kotası bitince flash-lite modelleri hâlâ
+  /// çalışır (2026-11-27 canlı: çok denemeden sonra 3.5-flash 429 verdi).
+  static bool kotaHatasi(Object e) {
+    final k = e.toString().toLowerCase();
+    return k.contains('429') ||
+        k.contains('quota') ||
+        k.contains('resource_exhausted') ||
+        k.contains('rate limit') ||
+        k.contains('too many requests');
+  }
+
   /// Gemini'den metin üretir; model kapalı/yoğunsa sıradaki modeli dener.
   /// Hepsi başarısızsa SON hatayı fırlatır (çağıran nedenini gösterebilsin).
+  ///
+  /// Zaman aşımı (2026-11-27, masaüstü canlı test): Google yavaşken fatura
+  /// görseli ilk modelde 45 sn'yi aştı, TimeoutException doğrudan
+  /// fırlatılıyor, kullanıcı hiçbir sonuç alamıyordu. Artık zaman aşımında
+  /// sıradaki (daha hafif) model BİR KEZ denenir — toplam bekleme en çok
+  /// 2 × [sure] olur, sınırsız uzamaz.
+  /// Test kancası: verilirse Gemini yerine çağrılır (ağsız deneme).
+  @visibleForTesting
+  static Future<String> Function(String model)? testCagrisi;
+
   static Future<String> uret(
     String apiKey,
     List<Content> icerik, {
@@ -166,8 +190,15 @@ class AiModelSecici {
     bool json = true,
   }) async {
     Object? son;
+    var zamanAsimiHakki = 1;
     for (final modelAdi in await adaylar()) {
       try {
+        final test = testCagrisi;
+        if (test != null) {
+          final t = await test(modelAdi).timeout(sure);
+          calistiIsaretle(modelAdi);
+          return t;
+        }
         final model = GenerativeModel(
           model: modelAdi,
           apiKey: apiKey,
@@ -179,7 +210,11 @@ class AiModelSecici {
         return r.text?.trim() ?? '';
       } catch (e) {
         son = e;
-        if (!modelYokHatasi(e) && !yogunlukHatasi(e)) rethrow;
+        if (e is TimeoutException && zamanAsimiHakki > 0) {
+          zamanAsimiHakki--;
+          continue;
+        }
+        if (!modelYokHatasi(e) && !yogunlukHatasi(e) && !kotaHatasi(e)) rethrow;
       }
     }
     throw son ?? StateError('Gemini modeli yok');

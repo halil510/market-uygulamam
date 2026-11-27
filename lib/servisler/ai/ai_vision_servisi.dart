@@ -13,6 +13,7 @@ import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart
 import 'package:google_generative_ai/google_generative_ai.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:printing/printing.dart';
+import '../../cekirdek/utils/para_utils.dart';
 import '../../modeller/ocr_urun_model.dart';
 import '../../servisler/log_servisi.dart';
 
@@ -73,6 +74,15 @@ class AiVisionServisi {
   /// kullanıcı neyin yanlış olduğunu bilemiyordu.
   String? sonHata;
 
+  /// Son okunan belgenin alt toplamı (tüm iskontolar sonrası, KDV hariç).
+  /// Satırların toplamıyla karşılaştırılır: tutmuyorsa bir satır yanlış
+  /// okunmuştur (bulanık fotoğraf) — bkz. faturaToplamUyarisi.
+  double? sonAraToplam;
+
+  /// Son Gemini hatası, PDF'i resme çevirip yeniden göndermekle düzelmeyecek
+  /// türden mi (zaman aşımı, yoğunluk, anahtar, kota, internet)?
+  bool _tekrarAnlamsiz = false;
+
   /// Google tarafında geçici yoğunluk / bakım (503, 500, overloaded).
   static bool yogunlukHatasi(Object e) => AiModelSecici.yogunlukHatasi(e);
 
@@ -96,12 +106,9 @@ class AiVisionServisi {
         k.contains('api key expired')) {
       return 'Gemini API anahtarı geçersiz. ⋮ menü → "API Anahtarını Değiştir" ile yeni anahtar girin.';
     }
-    if (k.contains('429') ||
-        k.contains('quota') ||
-        k.contains('resource_exhausted') ||
-        k.contains('rate limit') ||
-        k.contains('too many requests')) {
-      return 'Gemini kullanım sınırı doldu (ücretsiz kota). Birkaç dakika sonra tekrar deneyin.';
+    if (AiModelSecici.kotaHatasi(e)) {
+      return 'Gemini kullanım sınırı doldu (ücretsiz kota — tüm modellerde). '
+          'Birkaç dakika sonra tekrar deneyin.';
     }
     if (k.contains('permission_denied') ||
         k.contains('403') ||
@@ -131,6 +138,7 @@ class AiVisionServisi {
   static const faturaSatirSemasi = '''
 Ürünleri aşağıdaki JSON formatında çıkar:
 {
+  "ara_toplam": number,
   "urunler": [
     {
       "urun_adi": "string",
@@ -152,26 +160,42 @@ Kurallar:
 - Tüm sayıları sayı olarak ver; TL, % veya binlik ayıracı koyma ("2.155,92" → 2155.92, "%7,00" → 7).
 - birim_adi: faturadaki miktar birimi aynen (Adet, Koli, Kasa, Paket, Kg…). "1Koli" → miktar 1, birim_adi "Koli".
 - birim_fiyat: faturada o satırın Birim Fiyat sütununda yazan değer (iskonto UYGULANMAMIŞ), birim_adi başına.
-- iskonto_orani: satırdaki iskonto yüzdesi; yoksa 0.
-- toplam_tutar: satırın İSKONTO SONRASI, KDV HARİÇ tutarı (Mal Hizmet Tutarı / Tutar sütunu).
-- kdv_orani: satırdaki KDV yüzdesi (1, 10, 20 …); okunamıyorsa null.
-- koli_ici_adet: birim Koli/Kasa/Kutu/Balya ise bir kolinin içindeki adet. Ürün adındaki "(12)", "12'li", "12 li", "x24", "24x", "12*1", "12 AD" ya da ayrı bir "Koli İçi" sütunundan oku. Birim Adet/Kg ise veya bulamıyorsan null. Gramaj/hacim (180G, 1L, 500 ML) koli içi adet DEĞİLDİR.
+- iskonto_orani: satırdaki iskonto yüzdesi; yoksa 0. Bir ürünün altında ayrı iskonto satırları varsa ("** PROM İSK", "-201,83" gibi) onlar AYRI ÜRÜN DEĞİLDİR: hepsini o ürünün iskontosu say, iskonto_orani = toplam etkin oran.
+- toplam_tutar: satırın TÜM İSKONTOLAR SONRASI, KDV HARİÇ net tutarı (Mal Hizmet Tutarı / Tutar sütunu; iskonto alt satırlardaysa brüt tutardan hepsini düş).
+- kdv_orani: satırdaki KDV yüzdesi (1, 10, 20 …). Satırlarda KDV yoksa belgenin alt toplamındaki tek KDV oranını her satıra yaz; okunamıyorsa null.
+- koli_ici_adet: birim Koli/Kasa/Kutu/Balya ise bir kolinin içindeki adet. "Koli İçi Adedi" sütunu, ürün adındaki "1X6" / "1x12" ya da "(12)", "12'li", "12 li", "x24", "24x", "12*1", "12 AD" ya da ayrı bir "Koli İçi" sütunundan oku. Birim Adet/Kg ise veya bulamıyorsan null. Gramaj/hacim (180G, 1L, 500 ML) koli içi adet DEĞİLDİR.
 - toplam_adet: faturada ayrı bir toplam adet sütunu (Top.Ad., Toplam Adet) varsa o değer; yoksa null.
 - fiyat_kdv_dahil: birim fiyat KDV DAHİL yazılmışsa true (perakende fiş gibi); e-Fatura / normal faturada false.
 - urun_adi: faturada yazdığı gibi, koli içi işaretiyle birlikte ("SUCUK 180G (12)").
 - kod: satırdaki ürün kodu veya barkod (varsa).
+- ara_toplam: belgenin altındaki TÜM İSKONTOLAR DÜŞÜLMÜŞ, KDV HARİÇ toplam (Ara Toplam / Matrah; yoksa Vergiler Dahil Toplam − KDV). Okunamıyorsa null.
 
 Sadece JSON çıktısı ver, başka bir şey yazma. Emin olmadığın alanları null bırak.
 ''';
 
   /// Gemini JSON cevabından ürün listesi: {"urunler":[…]} ya da düz liste.
   /// Çözülemeyen cevapta null; "ürün yok" cevabında boş liste.
+  /// Gemini cevabındaki belge ara toplamı ({"ara_toplam": …}); yoksa null.
+  @visibleForTesting
+  static double? araToplamCoz(String jsonStr) {
+    try {
+      final d = jsonDecode(_jsonTemizle(jsonStr));
+      final v = d is Map ? d['ara_toplam'] : null;
+      final t = v is num ? v.toDouble() : ParaUtils.sayiCoz(v?.toString());
+      return (t != null && t > 0) ? t : null;
+    } on FormatException {
+      return null; // ürün listesi çözümü hatayı zaten bildirir
+    }
+  }
+
+  static String _jsonTemizle(String jsonStr) => jsonStr
+      .replaceAll(RegExp(r'```json\n?'), '')
+      .replaceAll(RegExp(r'\n?```'), '')
+      .trim();
+
   @visibleForTesting
   static List<Map<String, dynamic>>? urunListesiCoz(String jsonStr) {
-    final temiz = jsonStr
-        .replaceAll(RegExp(r'```json\n?'), '')
-        .replaceAll(RegExp(r'\n?```'), '')
-        .trim();
+    final temiz = _jsonTemizle(jsonStr);
     if (temiz.isEmpty) return null;
     final d = jsonDecode(temiz);
     final liste = d is List ? d : (d is Map ? d['urunler'] : null);
@@ -202,6 +226,8 @@ Sadece JSON çıktısı ver, başka bir şey yazma. Emin olmadığın alanları 
       // Kullanıcı iki kat daha güvenilir bir sonuç alır, hız/maliyet
       // avantajı olan yol çoğu net fotoğrafta zaten yeterli olacaktır.
       sonHata = null;
+      sonAraToplam = null;
+      _tekrarAnlamsiz = false;
       final apiKey = await _getApiKey();
       if (apiKey == null || apiKey.isEmpty) {
         sonHata = 'Gemini API anahtarı girilmemiş (⋮ menü → "API Anahtarını Değiştir").';
@@ -219,6 +245,10 @@ Sadece JSON çıktısı ver, başka bir şey yazma. Emin olmadığın alanları 
           sonHata = null;
           return pdfSonuc.map((json) => OcrUrunModel.fromJson(json)..guven = 0.9).toList();
         }
+        // Zaman aşımı / Google yoğun / anahtar hatası: resme çevirip AYNI
+        // yavaş isteği tekrarlamak yalnız beklemeyi ikiye katlar — dur,
+        // nedeni göster. (Resim yolu yalnız model PDF'i okuyamadıysa denenir.)
+        if (pdfSonuc == null && _tekrarAnlamsiz) return [];
       }
 
       // 1. Önce (hızlı/ucuz) cihaz-üstü OCR + metin yapılandırma dene
@@ -304,7 +334,9 @@ $faturaSatirSemasi
       final jsonStr = await _geminiCagir(
           apiKey, [Content.text(prompt)], const Duration(seconds: 30));
       if (kDebugMode) debugPrint('===== GEMİNİ YANITI =====\n$jsonStr');
-      return urunListesiCoz(jsonStr);
+      final liste = urunListesiCoz(jsonStr);
+      sonAraToplam = araToplamCoz(jsonStr);
+      return liste;
     } catch (e, st) {
       LogServisi().hata('Gemini hatası', hata: e, yigin: st);
       sonHata = hataNedeni(e);
@@ -366,13 +398,20 @@ Fotoğrafta hiçbir ürün satırı okunamıyorsa {"urunler": []} döndür.
         TextPart(prompt),
         DataPart(mimeType, bytes),
       ]);
-      // Görsel büyük olabilir; mobil veride 25 sn yetmiyordu.
-      final jsonStr = await _geminiCagir(apiKey, [content], const Duration(seconds: 45));
+      // Görsel / çok sayfalı PDF: Google yavaşken 45 sn de yetmedi
+      // (2026-11-27 masaüstü canlı test) → 90 sn; aşılırsa sıradaki model
+      // bir kez denenir (AiModelSecici.uret).
+      final jsonStr = await _geminiCagir(apiKey, [content], const Duration(seconds: 90));
       if (kDebugMode) debugPrint('===== GEMİNİ GÖRSEL YANITI =====\n$jsonStr');
-      return urunListesiCoz(jsonStr);
+      final liste = urunListesiCoz(jsonStr);
+      sonAraToplam = araToplamCoz(jsonStr);
+      return liste;
     } catch (e, st) {
       LogServisi().hata('Gemini görsel analizi hatası', hata: e, yigin: st);
       sonHata = hataNedeni(e);
+      // Yalnız "model bu içeriği okuyamadı / bozuk cevap" tekrar denemeye
+      // değer; zaman aşımı, yoğunluk, anahtar, kota, internet değmez.
+      _tekrarAnlamsiz = !(AiModelSecici.modelYokHatasi(e) || e is FormatException);
       return null;
     }
   }

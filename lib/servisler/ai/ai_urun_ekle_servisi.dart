@@ -11,6 +11,7 @@ import '../../modeller/urun_model.dart';
 import '../../depolar/urun_deposu.dart';
 import '../../servisler/log_servisi.dart';
 import '../../cekirdek/utils/para_utils.dart';
+import '../../cekirdek/utils/urun_oneri.dart' show faturaFiyatiSatirdan, faturaSatirKaynaklari, faturaToplamFarki, faturaToplamUyarisi;
 
 class AiUrunEkleServisi {
   static final AiUrunEkleServisi _i = AiUrunEkleServisi._();
@@ -23,17 +24,69 @@ class AiUrunEkleServisi {
   /// geçersiz, kota, internet, okunamayan fotoğraf…). Ekran bunu gösterir.
   String? get sonFaturaHatasi => _vision.sonHata;
 
-  /// Son okunan faturanın alt toplamı (iskonto sonrası, KDV hariç).
-  double? get sonAraToplam => _vision.sonAraToplam;
+  /// Son okunan faturanın alt toplamı (iskonto sonrası, KDV hariç) —
+  /// iki okuma yapıldıysa SEÇİLEN okumanınki.
+  double? get sonAraToplam => _sonAraToplam;
+  double? _sonAraToplam;
 
+  /// Son okumada satır toplamı tutmadığı için fatura ikinci kez okundu mu.
+  bool get sonOkumaTekrarlandi => _sonOkumaTekrarlandi;
+  bool _sonOkumaTekrarlandi = false;
+
+  /// Faturadan ürün satırları. Satırların toplamı faturanın ara toplamıyla
+  /// tutmuyorsa (AI bir satırı yanlış okumuş) fatura BİR KEZ daha okunur ve
+  /// ara toplama daha yakın okuma seçilir. Canlı deneme 2026-11-27: Coca-Cola
+  /// irsaliyesinde hafif model 1. satırın ilk iskontosunu (%4,35) atladı,
+  /// fark 201,82 ₺ — kullanıcı elle düzeltmek zorunda kalıyordu.
   Future<List<Map<String, dynamic>>> faturaUrunleriCikar(dynamic dosya) async {
+    _sonAraToplam = null;
+    _sonOkumaTekrarlandi = false;
     try {
-      final ocrUrunler = await _vision.faturaFotografindanUrunCikar(dosya);
-      return ocrUrunler.map((ocr) => _ocrModelToMap(ocr)).toList();
+      var satirlar = await _faturaOku(dosya);
+      var ara = _vision.sonAraToplam;
+      _kaynaklariIsle(satirlar, ara);
+      if (satirlar.isNotEmpty &&
+          (faturaToplamUyarisi(satirlar, ara) != null || _supheliSayisi(satirlar) > 0)) {
+        _sonOkumaTekrarlandi = true;
+        final ikinci = await _faturaOku(dosya);
+        final ara2 = _vision.sonAraToplam;
+        _kaynaklariIsle(ikinci, ara2);
+        // Önce çelişkili satırı AZ olan, eşitse ara toplama YAKIN olan okuma.
+        final s1 = _supheliSayisi(satirlar);
+        final s2 = _supheliSayisi(ikinci);
+        final f1 = faturaToplamFarki(satirlar, ara) ?? double.infinity;
+        final f2 = faturaToplamFarki(ikinci, ara2) ?? double.infinity;
+        if (ikinci.isNotEmpty && (s2 < s1 || (s2 == s1 && f2 < f1))) {
+          satirlar = ikinci;
+          ara = ara2;
+        }
+      }
+      _sonAraToplam = ara;
+      return satirlar;
     } catch (e, st) {
       LogServisi().hata('faturaUrunleriCikar hatası', hata: e, yigin: st);
       return [];
     }
+  }
+
+  /// Belge toplamını satır TUTARLARI mı, ORANLAR mı tutuyor (gerekirse tek
+  /// satır düzeltmesiyle) — her satırın adet fiyatı o kaynaktan hesaplanır
+  /// (bkz. faturaSatirKaynaklari). Belgeyle çözülen çelişki şüpheli sayılmaz.
+  static void _kaynaklariIsle(List<Map<String, dynamic>> satirlar, double? ara) {
+    final kaynaklar = faturaSatirKaynaklari(satirlar, ara);
+    if (kaynaklar == null) return;
+    for (var i = 0; i < satirlar.length; i++) {
+      satirlar[i]['net_kaynagi'] = kaynaklar[i];
+    }
+  }
+
+  /// Kendi içinde çelişen (oran ↔ tutar, miktar ↔ tutar) satır sayısı.
+  static int _supheliSayisi(List<Map<String, dynamic>> satirlar) =>
+      satirlar.where((b) => faturaFiyatiSatirdan(b).supheli).length;
+
+  Future<List<Map<String, dynamic>>> _faturaOku(dynamic dosya) async {
+    final ocrUrunler = await _vision.faturaFotografindanUrunCikar(dosya);
+    return ocrUrunler.map((ocr) => _ocrModelToMap(ocr)).toList();
   }
 
   Future<Map<String, dynamic>> urunFotografindanBilgiCikar(dynamic resim) async {

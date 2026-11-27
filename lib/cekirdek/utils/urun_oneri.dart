@@ -346,6 +346,10 @@ class FaturaFiyati {
   /// Kullanıcıya söylenecek not (ör. koli içi bulunamadı).
   final String? uyari;
 
+  /// Satırın kendi içinde çelişki var mı (oran ↔ tutar, miktar ↔ tutar) —
+  /// muhtemelen yanlış okunmuş; servis faturayı yeniden okur.
+  final bool supheli;
+
   const FaturaFiyati({
     this.adetFiyati,
     this.adetFiyatiKdvDahil,
@@ -356,6 +360,7 @@ class FaturaFiyati {
     this.ad,
     this.hesap,
     this.uyari,
+    this.supheli = false,
   });
 }
 
@@ -387,15 +392,50 @@ FaturaFiyati faturaFiyatiCoz({
   num? koliIciAdet,
   double? toplamAdet,
   bool fiyatKdvDahil = false,
+  String? netKaynagi,
 }) {
   final temizAd = ad?.trim();
   final kdv = (kdvOrani != null && kdvOrani >= 0 && kdvOrani <= 30)
       ? kdvOrani
       : null;
-  final m = (miktar != null && miktar > 0) ? miktar : null;
+  var m = (miktar != null && miktar > 0) ? miktar : null;
   final isk = (iskontoOrani != null && iskontoOrani > 0 && iskontoOrani < 100)
       ? iskontoOrani
       : 0.0;
+
+  // 0) Miktar sağlaması (canlı 2026-11-27, 4. okuma): AI 5 kasayı "1" okudu;
+  // tutar (2.994,74) birim fiyat × miktarı (927,96) aşıyordu, adet alışı
+  // 249,56 çıktı (doğrusu 49,91). Net tutar brütü AŞAMAZ: aşıyorsa ve fiyat
+  // ile iskontodan çıkan miktar tam sayıysa o alınır. Fiyat zaten ADET
+  // başınaysa (tutar = fiyat × koli içi × miktar) dokunulmaz.
+  String? miktarUyari;
+  var tutarGuvenilmez = false;
+  if (toplamTutar != null &&
+      toplamTutar > 0 &&
+      birimFiyat != null &&
+      birimFiyat > 0 &&
+      m != null &&
+      toplamTutar > birimFiyat * m * 1.005) {
+    final netBirim = birimFiyat * (1 - isk / 100);
+    final ima = toplamTutar / netBirim;
+    final ic0 = _tamSayi(koliIciAdet);
+    final adetFiyatiOlabilir =
+        ic0 != null && ic0 >= 2 && (ima - m * ic0).abs() <= m * ic0 * 0.02;
+    final tam = ima.round();
+    if (adetFiyatiOlabilir) {
+      // aşağıda "fiyat adet başına" olarak ele alınır
+    } else if (tam >= 2 && (ima - tam).abs() <= tam * 0.02) {
+      miktarUyari =
+          '"${temizAd ?? 'Satır'}": miktar ${_oranMetni(m)} okundu ama satır tutarı '
+          '$tam ${birim ?? 'birim'}e denk — $tam alındı, faturayla karşılaştırın';
+      m = tam.toDouble();
+    } else {
+      tutarGuvenilmez = true;
+      miktarUyari =
+          '"${temizAd ?? 'Satır'}": satır tutarı (${ParaUtils.formatla(toplamTutar)}) '
+          'fiyat × miktarla uyuşmuyor — fiyat oran/iskontodan hesaplandı, faturayla karşılaştırın';
+    }
+  }
 
   // 1) Fatura birimi (koli/adet) başına NET fiyat.
   double? net;
@@ -416,31 +456,63 @@ FaturaFiyati faturaFiyatiCoz({
   // (%4,35 + %32,52 tutar olarak alt satırlarda); AI tek orana (%35,46)
   // yuvarladı. Satır tutarı orandan hesaplanan fiyatla %2 içinde tutarlıysa
   // faturanın KENDİ net tutarı esas alınır (kuruş kaymaz).
+  //
+  // 2026-11-27 (canlı, 2. tur): AI'nın verdiği ORAN ile satır TUTARI
+  // çelişebiliyor (1. satırda "%17,65" ama tutar %35 iskontoya denk). Belge
+  // düzeyinde hangisinin doğru olduğu [netKaynagi] ile söylenir
+  // ('tutar': satır tutarları faturanın ara toplamını tutuyor; 'oran':
+  // oranlardan hesap tutuyor — bkz. faturaNetKaynagiSec). Söylenmezse çelişen
+  // satırda faturada BASILI tutar esas alınır ve satır uyarılır.
   double? satirNet;
-  if (toplamTutar != null && toplamTutar > 0 && m != null) {
-    satirNet = toplamTutar / m;
-    if (net == null) {
-      net = satirNet;
-      adimlar.add('${ParaUtils.formatla(toplamTutar)} ÷ ${_oranMetni(m)}');
-    } else if (isk > 0 && (satirNet - net).abs() <= net * 0.02) {
-      net = satirNet;
+  String? satirUyari;
+  if (toplamTutar != null && toplamTutar > 0 && m != null && !tutarGuvenilmez) {
+    final mm = m;
+    final sn = toplamTutar / mm;
+    satirNet = sn;
+    void tutaraGec() {
+      net = sn;
+      adimlar
+        ..clear()
+        ..add(
+          'satır tutarı ${ParaUtils.formatla(toplamTutar)} ÷ ${_oranMetni(mm)} = '
+          '${ParaUtils.formatla(ParaUtils.yuvarla(sn))}',
+        );
+    }
+
+    final n = net;
+    if (n == null) {
+      net = sn;
+      adimlar.add('${ParaUtils.formatla(toplamTutar)} ÷ ${_oranMetni(mm)}');
+    } else if (netKaynagi == 'oran') {
+      // belge toplamı oranlarla tutuyor — formül kalır
+    } else if (netKaynagi == 'tutar') {
+      tutaraGec();
+    } else if (isk > 0 && (sn - n).abs() <= n * 0.02) {
+      net = sn;
       adimlar
         ..clear()
         ..add(
           '${ParaUtils.formatla(birimFiyat!)} − %${_oranMetni(isk)} isk. = '
-          '${ParaUtils.formatla(ParaUtils.yuvarla(satirNet))}',
+          '${ParaUtils.formatla(ParaUtils.yuvarla(sn))}',
         );
-    } else if (isk == 0 && satirNet < net * 0.995 && satirNet > net * 0.5) {
-      net = satirNet;
-      adimlar
-        ..clear()
-        ..add(
-          'satır tutarı ${ParaUtils.formatla(toplamTutar)} ÷ ${_oranMetni(m)} = '
-          '${ParaUtils.formatla(ParaUtils.yuvarla(satirNet))}',
-        );
+    } else if (isk > 0 && sn <= birimFiyat! * 1.005 && sn >= birimFiyat * 0.3) {
+      // Oran ile tutar çelişiyor; tutar iskontolu makul aralıkta → basılı
+      // tutar esas, kullanıcı uyarılır.
+      tutaraGec();
+      satirUyari =
+          '"${temizAd ?? 'Satır'}": iskonto oranı (%${_oranMetni(isk)}) ile satır tutarı '
+          '(${ParaUtils.formatla(toplamTutar)}) uyuşmuyor — tutar esas alındı, faturayla karşılaştırın';
+    } else if (isk == 0 && sn < n * 0.995 && sn > n * 0.5) {
+      tutaraGec();
     }
   }
-  if (net == null || net <= 0) return FaturaFiyati(ad: temizAd);
+  final netSon = net;
+  if (miktarUyari != null) {
+    satirUyari = satirUyari == null
+        ? miktarUyari
+        : '$satirUyari • $miktarUyari';
+  }
+  if (netSon == null || netSon <= 0) return FaturaFiyati(ad: temizAd);
 
   // 2) Koli mi, koli içi kaç adet?
   final b = aramaNormalize(birim?.trim() ?? '').replaceAll('.', '');
@@ -490,15 +562,23 @@ FaturaFiyati faturaFiyatiCoz({
   }
 
   if (!koliMi) {
-    return _sonuc(net, kdv, fiyatKdvDahil, ad: temizAd, adimlar: adimlar);
+    return _sonuc(
+      netSon,
+      kdv,
+      fiyatKdvDahil,
+      ad: temizAd,
+      adimlar: adimlar,
+      ekUyari: satirUyari,
+    );
   }
   if (ic == null) {
     return FaturaFiyati(
       koliMi: true,
+      supheli: satirUyari != null,
       ad: yeniAd,
       kdvOrani: kdv,
       uyari:
-          'Faturada fiyat ${birim ?? 'koli'} başına (${ParaUtils.formatla(ParaUtils.yuvarla(net))}'
+          'Faturada fiyat ${birim ?? 'koli'} başına (${ParaUtils.formatla(ParaUtils.yuvarla(netSon))}'
           '${isk > 0 ? ', iskontolu' : ''}) — koli içi adet okunamadı, '
           '1 adetin alış fiyatını elle girin (koli fiyatı ÷ koli içi adet)',
     );
@@ -506,30 +586,32 @@ FaturaFiyati faturaFiyatiCoz({
   // Fiyat zaten ADET başına mı? (sütun "Adet Fiyatı"): satır tutarı ÷ miktar
   // ≈ fiyat × koli içi ise fiyat adet başınadır — yeniden BÖLÜNMEZ.
   if (satirNet != null &&
-      (satirNet - net).abs() > net * 0.02 &&
-      (satirNet - net * ic).abs() <= satirNet * 0.02) {
+      (satirNet - netSon).abs() > netSon * 0.02 &&
+      (satirNet - netSon * ic).abs() <= satirNet * 0.02) {
     adimlar.add(
       '(fiyat adet başına, $ic adet = ${ParaUtils.formatla(ParaUtils.yuvarla(satirNet))})',
     );
     return _sonuc(
-      net,
+      netSon,
       kdv,
       fiyatKdvDahil,
       ad: yeniAd,
       adimlar: adimlar,
       koliIci: ic,
       kaynak: kaynak,
+      ekUyari: satirUyari,
     );
   }
   adimlar.add('÷ $ic adet');
   return _sonuc(
-    net / ic,
+    netSon / ic,
     kdv,
     fiyatKdvDahil,
     ad: yeniAd,
     adimlar: adimlar,
     koliIci: ic,
     kaynak: kaynak,
+    ekUyari: satirUyari,
   );
 }
 
@@ -541,17 +623,20 @@ FaturaFiyati _sonuc(
   required List<String> adimlar,
   int? koliIci,
   String? kaynak,
+  String? ekUyari,
 }) {
   double? haric;
   double? dahil;
-  String? uyari;
+  String? uyari = ekUyari;
   if (fiyatKdvDahil) {
     dahil = ParaUtils.yuvarla(adetNet);
     if (kdv != null) {
       haric = ParaUtils.yuvarla(ParaUtils.kdvHaricFiyat(adetNet, kdv));
     } else {
-      uyari =
-          'Faturadaki fiyat KDV dahil ama KDV oranı okunamadı — KDV\'yi seçin';
+      uyari = [
+        ?ekUyari,
+        "Faturadaki fiyat KDV dahil ama KDV oranı okunamadı — KDV'yi seçin",
+      ].join(' • ');
     }
   } else {
     haric = ParaUtils.yuvarla(adetNet);
@@ -583,6 +668,7 @@ FaturaFiyati _sonuc(
     ad: ad,
     hesap: hesapMetni,
     uyari: uyari,
+    supheli: ekUyari != null,
   );
 }
 
@@ -612,6 +698,7 @@ FaturaFiyati faturaFiyatiSatirdan(Map<String, dynamic> b) {
     koliIciAdet: sayi(b['koli_ici_adet']),
     toplamAdet: sayi(b['toplam_adet']),
     fiyatKdvDahil: b['fiyat_kdv_dahil'] == true,
+    netKaynagi: metin(b['net_kaynagi']),
   );
 }
 
@@ -621,31 +708,144 @@ FaturaFiyati faturaFiyatiSatirdan(Map<String, dynamic> b) {
 /// "%17,13"ü "%17,33" okudu (adet alışı 68,19 yerine 68,02) — bu sağlama
 /// farkı (≈1 ₺) yakalar. Kuruş yuvarlama farkı (satır başına 2 kuruş)
 /// uyarı sayılmaz. Hesaplanamazsa (toplam / satır eksik) null.
+///
+/// Toplam İKİ yoldan hesaplanır: satır tutarlarıyla ve birim fiyat ×
+/// miktar × (1 − iskonto) ile; hangisi ara toplamı tutuyorsa o esas alınır
+/// (bkz. faturaNetKaynagiSec).
 String? faturaToplamUyarisi(
   List<Map<String, dynamic>> satirlar,
   double? araToplam,
 ) {
-  if (araToplam == null || araToplam <= 0 || satirlar.isEmpty) return null;
-  double? sayi(Object? v) => v is num && v > 0 ? v.toDouble() : null;
-  var toplam = 0.0;
-  for (final b in satirlar) {
-    final tutar = sayi(b['toplam_tutar']);
-    if (tutar != null) {
-      toplam += tutar;
-      continue;
-    }
-    final fiyat = sayi(b['alis_fiyat']);
-    final m = sayi(b['miktar']);
-    if (fiyat == null || m == null) return null;
-    final isk = sayi(b['iskonto_orani']) ?? 0;
-    toplam += fiyat * m * (isk < 100 ? 1 - isk / 100 : 1);
-  }
-  toplam = ParaUtils.yuvarla(toplam);
-  final fark = ParaUtils.yuvarla((toplam - araToplam).abs());
-  // Her satır en çok ~1-2 kuruş yuvarlama farkı taşır.
-  final tolerans = 0.03 + 0.02 * satirlar.length;
-  if (fark <= tolerans) return null;
-  return 'Okunan satırların toplamı ${ParaUtils.formatla(toplam)}, faturanın ara toplamı '
+  final fark = faturaToplamFarki(satirlar, araToplam);
+  if (fark == null || araToplam == null) return null;
+  if (fark <= _toplamToleransi(satirlar.length)) return null;
+  final t = _satirToplami(satirlar, tutarla: true);
+  final o = _satirToplami(satirlar, tutarla: false);
+  final yakin =
+      (t != null &&
+          (o == null || (t - araToplam).abs() <= (o - araToplam).abs()))
+      ? t
+      : o;
+  return 'Okunan satırların toplamı ${ParaUtils.formatla(yakin!)}, faturanın ara toplamı '
       '${ParaUtils.formatla(araToplam)} (fark ${ParaUtils.formatla(fark)}) — bir satır yanlış '
       'okunmuş olabilir; fiyatı faturayla karşılaştırın';
+}
+
+/// Satırların net toplamı ile faturanın ara toplamı arasındaki EN KÜÇÜK fark
+/// (tutarla ya da oranla hesaplanan toplamdan hangisi yakınsa); hesaplanamazsa
+/// null. İki okumadan doğrusunu seçmek için de kullanılır.
+double? faturaToplamFarki(
+  List<Map<String, dynamic>> satirlar,
+  double? araToplam,
+) {
+  if (araToplam == null || araToplam <= 0 || satirlar.isEmpty) return null;
+  final kaynaklar = faturaSatirKaynaklari(satirlar, araToplam);
+  final farklar = [
+    _satirToplami(satirlar, tutarla: true),
+    _satirToplami(satirlar, tutarla: false),
+    if (kaynaklar != null) _satirToplami(satirlar, kaynaklar: kaynaklar),
+  ].whereType<double>().map((t) => ParaUtils.yuvarla((t - araToplam).abs()));
+  if (farklar.isEmpty) return null;
+  return farklar.reduce((a, b) => a < b ? a : b);
+}
+
+/// Belgedeki satırların neti hangi kaynaktan alınmalı: 'tutar' (satır
+/// tutarlarının toplamı ara toplamı tutuyor — faturada basılı değer,
+/// öncelikli), 'oran' (birim fiyat × iskonto oranları tutuyor) ya da null
+/// (ikisi de tutmuyor / hesaplanamıyor → satır bazında karar,
+/// bkz. faturaFiyatiCoz). Canlı deneme 2026-11-27: AI 1. satıra "%17,65"
+/// dedi ama satır tutarı %35'e denkti; oran kullanılınca 1 adet 63,68 çıktı
+/// (doğrusu 49,91).
+String? faturaNetKaynagiSec(
+  List<Map<String, dynamic>> satirlar,
+  double? araToplam,
+) {
+  if (araToplam == null || araToplam <= 0 || satirlar.isEmpty) return null;
+  final tol = _toplamToleransi(satirlar.length);
+  final t = _satirToplami(satirlar, tutarla: true);
+  if (t != null && (t - araToplam).abs() <= tol) return 'tutar';
+  final o = _satirToplami(satirlar, tutarla: false);
+  if (o != null && (o - araToplam).abs() <= tol) return 'oran';
+  return null;
+}
+
+/// Satır başına net kaynağı ('tutar' / 'oran'): önce belgenin tamamı için
+/// (faturaNetKaynagiSec); tutmazsa TEK satırı öbür kaynağa çevirmek ara
+/// toplamı tutturuyorsa o satırın değeri yanlış okunmuştur — o satır öbür
+/// kaynaktan alınır. Canlı deneme 2026-11-27: AI Fanta 2L satır tutarını
+/// 386,41 yerine 385,81 okudu; tutarlar toplamı 0,61 ₺ eksikti, o satırı
+/// oranla (447,60 × (1 − %13,67) = 386,41) almak toplamı tam tutturdu.
+/// Bulunamazsa null.
+List<String>? faturaSatirKaynaklari(
+  List<Map<String, dynamic>> satirlar,
+  double? araToplam,
+) {
+  final hepsi = faturaNetKaynagiSec(satirlar, araToplam);
+  if (hepsi != null) return List.filled(satirlar.length, hepsi);
+  if (araToplam == null || araToplam <= 0 || satirlar.isEmpty) return null;
+  final tol = _toplamToleransi(satirlar.length);
+  final t = satirlar.map((b) => _satirNeti(b, tutarla: true)).toList();
+  final o = satirlar.map((b) => _satirNeti(b, tutarla: false)).toList();
+  if (t.contains(null) || o.contains(null)) return null;
+  final tToplam = t.fold<double>(0, (a, v) => a + v!);
+  final oToplam = o.fold<double>(0, (a, v) => a + v!);
+  // Aday düzeltmeler: en küçük kalan fark seçilir; 2 kuruşa kadar eşit
+  // sayılır ve faturada BASILI tutarlar esas kalır (önce denenir).
+  List<String>? enIyi;
+  var enIyiFark = double.infinity;
+  void dene(double toplam, int i, String taban) {
+    final fark = (toplam - araToplam).abs();
+    // 2 kuruştan küçük üstünlük yuvarlama gürültüsüdür → önce bulunan
+    // (tutar tabanlı) aday korunur.
+    if (fark <= tol && fark < enIyiFark - 0.02) {
+      enIyiFark = fark;
+      final ters = taban == 'tutar' ? 'oran' : 'tutar';
+      enIyi = [for (var j = 0; j < satirlar.length; j++) j == i ? ters : taban];
+    }
+  }
+
+  for (var i = 0; i < satirlar.length; i++) {
+    if ((t[i]! - o[i]!).abs() <= 0.01) continue; // iki yol aynı → fark etmez
+    dene(tToplam - t[i]! + o[i]!, i, 'tutar');
+  }
+  for (var i = 0; i < satirlar.length; i++) {
+    if ((t[i]! - o[i]!).abs() <= 0.01) continue;
+    dene(oToplam - o[i]! + t[i]!, i, 'oran');
+  }
+  return enIyi;
+}
+
+/// Her satır en çok ~1-2 kuruş yuvarlama farkı taşır.
+double _toplamToleransi(int satirSayisi) => 0.03 + 0.02 * satirSayisi;
+
+/// [tutarla]: önce satır tutarı, yoksa fiyat × miktar × (1 − isk.);
+/// değilse tersi. [kaynaklar] verilirse satır başına o kaynak. Bir satır iki
+/// yoldan da hesaplanamazsa null.
+double? _satirToplami(
+  List<Map<String, dynamic>> satirlar, {
+  bool tutarla = true,
+  List<String>? kaynaklar,
+}) {
+  var toplam = 0.0;
+  for (var i = 0; i < satirlar.length; i++) {
+    final deger = _satirNeti(
+      satirlar[i],
+      tutarla: kaynaklar == null ? tutarla : kaynaklar[i] == 'tutar',
+    );
+    if (deger == null) return null;
+    toplam += deger;
+  }
+  return ParaUtils.yuvarla(toplam);
+}
+
+double? _satirNeti(Map<String, dynamic> b, {required bool tutarla}) {
+  double? sayi(Object? v) => v is num && v > 0 ? v.toDouble() : null;
+  final tutar = sayi(b['toplam_tutar']);
+  final fiyat = sayi(b['alis_fiyat']);
+  final m = sayi(b['miktar']);
+  final isk = sayi(b['iskonto_orani']) ?? 0;
+  final oranla = (fiyat != null && m != null)
+      ? fiyat * m * (isk < 100 ? 1 - isk / 100 : 1)
+      : null;
+  return tutarla ? (tutar ?? oranla) : (oranla ?? tutar);
 }

@@ -67,20 +67,19 @@ void main() {
     print('Model sırası: ${(await AiModelSecici.adaylar()).join(', ')}');
 
     final sw = Stopwatch()..start();
-    final satirlar = await v.faturaFotografindanUrunCikar(File(yol));
-    print('Süre: ${sw.elapsed.inSeconds} sn — satır: ${satirlar.length}');
-    print('Neden (sonHata): ${v.sonHata ?? '-'}');
+    // Ekranın kullandığı yol: toplam tutmazsa ikinci okuma dahil.
     final ai = AiUrunEkleServisi();
-    for (final s in satirlar) {
-      final m = ai.ocrSatiriniCevir(s);
-      print('FORMA: $m');
+    final haritalar = await ai.faturaUrunleriCikar(File(yol));
+    print('Süre: ${sw.elapsed.inSeconds} sn — satır: ${haritalar.length} — '
+        'ikinci okuma: ${ai.sonOkumaTekrarlandi}');
+    print('Neden (sonHata): ${ai.sonFaturaHatasi ?? '-'}');
+    for (final m in haritalar) {
       final f = faturaFiyatiSatirdan(m);
       print('ADET : ${f.ad} | koli içi ${f.koliIci} (${f.koliIciKaynak}) | '
           'alış ${f.adetFiyati} / KDV dahil ${f.adetFiyatiKdvDahil} | ${f.hesap ?? ''} | ${f.uyari ?? ''}');
     }
-    final haritalar = satirlar.map(ai.ocrSatiriniCevir).toList();
-    print('ARA TOPLAM: ${v.sonAraToplam} | SAĞLAMA: '
-        '${faturaToplamUyarisi(haritalar, v.sonAraToplam) ?? 'tutuyor'}');
+    print('ARA TOPLAM: ${ai.sonAraToplam} | SAĞLAMA: '
+        '${faturaToplamUyarisi(haritalar, ai.sonAraToplam) ?? 'tutuyor'}');
     for (final l in await gecici.query('app_log')) {
       print('LOG  : ${l['mesaj']} | ${(l['hata'] ?? '').toString().split('\n').first}');
     }

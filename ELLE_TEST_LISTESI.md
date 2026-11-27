@@ -119,6 +119,9 @@ Veriler deneme verisi olduğu sürece yıkıcı testler serbest.
 90. Satırlardan biri yanlış okunursa seçim penceresinin üstünde turuncu "Okunan satırların toplamı …, faturanın ara toplamı … — bir satır yanlış okunmuş olabilir" uyarısı çıkar, doldurma bildiriminde de tekrar eder.
 91. Okuma sürerken "Fatura okunuyor (AI)… 1-2 dk sürebilir" göstergesi sonuç gelene kadar kaybolmaz; bu sırada ⋮ → Faturadan Ürün Ekle'ye tekrar basmak ikinci okuma başlatmaz. Google yavaş / kota dolu ise sıradaki model kendiliğinden denenir.
 
+92. Okumada bir satır yanlış gelirse (bulanık fotoğraf) uygulama faturayı kendiliğinden bir kez daha okur; düzelirse bildirimde "Fatura toplamı ilk okumada tutmadı — ikinci kez okundu" yazar. Hâlâ şüpheli satır varsa listede o satırın altında "⚠ … uyuşmuyor / miktar … okundu" görünür.
+93. Ürün ADI bulanık fotoğrafta yanlış okunabilir (ör. "CC PET 1L" → "COCA COLA 2,5 LT"): fiyatlar doğru olsa da kaydetmeden önce adı faturayla karşılaştır.
+
 ## H. Güvenlik (senin tarafında)
 34. Supabase service anahtarını yenile (sohbete yapıştırılmıştı).
 35. İşletme hesabı SQL adımlarının sonucunu kontrol et (giriş çalışıyor mu).

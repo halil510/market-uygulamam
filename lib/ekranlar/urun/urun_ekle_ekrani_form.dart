@@ -781,6 +781,7 @@ extension _UrunEkleFormExt on _UrunEkleEkraniState {
     Map<String, dynamic> satir,
     String kaynak, {
     String? belgeUyarisi,
+    String? belgeBilgisi,
   }) async {
     final s = await _aiBilgiUygula(satir, sadeceBos: false, alisAl: true);
     if (!mounted) return;
@@ -789,7 +790,7 @@ extension _UrunEkleFormExt on _UrunEkleEkraniState {
     setState(() {});
     _doldurmaSonucu(
       kaynak,
-      [...s.yazilan, ...o],
+      [...s.yazilan, ...o, ?belgeBilgisi],
       [
         ?belgeUyarisi,
         ...s.uyari,
@@ -803,11 +804,20 @@ extension _UrunEkleFormExt on _UrunEkleEkraniState {
   /// satır) hem seçim penceresinde hem doldurma bildiriminde uyarılır.
   Future<void> _faturaSonucunuIsle(List<Map<String, dynamic>> urunler, String kaynak) async {
     final belgeUyarisi = faturaToplamUyarisi(urunler, _ai.sonAraToplam);
+    // Toplam ilk okumada tutmadı, ikinci okuma tuttu → kullanıcıya söylenir.
+    final belgeBilgisi = _ai.sonOkumaTekrarlandi && belgeUyarisi == null
+        ? 'Fatura toplamı ilk okumada tutmadı — ikinci kez okundu, toplam tutuyor'
+        : null;
     final secilen = urunler.length == 1
         ? urunler.first
         : await _faturaUrunSecDialog(urunler, belgeUyarisi: belgeUyarisi);
     if (secilen == null || !mounted) return;
-    await _faturaSatiriniUygula(secilen, kaynak, belgeUyarisi: belgeUyarisi);
+    await _faturaSatiriniUygula(
+      secilen,
+      kaynak,
+      belgeUyarisi: belgeUyarisi,
+      belgeBilgisi: belgeBilgisi,
+    );
   }
 
   // ---- KAMERA İLE FATURA / ÜRÜN OKU (AI) ----

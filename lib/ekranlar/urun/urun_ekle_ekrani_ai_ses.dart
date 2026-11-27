@@ -31,7 +31,9 @@ extension _UrunEkleAiSesExt on _UrunEkleEkraniState {
           ? '\n→ ${ff.koliIci} adet: 1 adet ${ParaUtils.formatla(ff.adetFiyati!)}'
               '${ff.adetFiyatiKdvDahil != null ? ' (KDV dahil ${ParaUtils.formatla(ff.adetFiyatiKdvDahil!)})' : ''}'
           : '';
-      return '${ParaUtils.formatla(v.toDouble())}${b.isEmpty ? '' : ' / $b'} (KDV hariç$iskMetni)$adet';
+      // Oran ↔ tutar çelişen satır seçilmeden görünür olsun.
+      final supheli = ff.uyari != null ? '\n⚠ ${ff.uyari}' : '';
+      return '${ParaUtils.formatla(v.toDouble())}${b.isEmpty ? '' : ' / $b'} (KDV hariç$iskMetni)$adet$supheli';
     }
     String miktar(Map<String, dynamic> u) {
       final m = u['miktar'];

@@ -146,6 +146,7 @@ class AiVisionServisi {
       "birim_adi": "string",
       "birim_fiyat": number,
       "iskonto_orani": number,
+      "iskonto_tutari": number,
       "toplam_tutar": number,
       "kdv_orani": number,
       "koli_ici_adet": number,
@@ -161,6 +162,7 @@ Kurallar:
 - birim_adi: faturadaki miktar birimi aynen (Adet, Koli, Kasa, Paket, Kg…). "1Koli" → miktar 1, birim_adi "Koli".
 - birim_fiyat: faturada o satırın Birim Fiyat sütununda yazan değer (iskonto UYGULANMAMIŞ), birim_adi başına.
 - iskonto_orani: satırdaki iskonto yüzdesi; yoksa 0. Bir ürünün altında ayrı iskonto satırları varsa ("** PROM İSK", "(3+)%4,35 Kolili…", "-201,83" gibi) onlar AYRI ÜRÜN DEĞİLDİR. Bir ürünün altında BİRDEN FAZLA iskonto satırı olabilir: HEPSİNİ o ürünün iskontosu say (ör. 4.639,80 − 201,83 − 1.443,23 = 2.994,74), iskonto_orani = toplam etkin oran.
+- iskonto_tutari: o satırın TÜM iskonto TUTARLARININ toplamı, faturada yazdığı gibi (ör. altında "-201,83" ve "-1.443,23" varsa 1645.06; tek iskonto sütunu varsa o tutar). Yoksa 0.
 - toplam_tutar: satırın TÜM İSKONTOLAR SONRASI, KDV HARİÇ net tutarı (Mal Hizmet Tutarı / Tutar sütunu; iskonto alt satırlardaysa brüt tutardan hepsini düş).
 - kdv_orani: satırdaki KDV yüzdesi (1, 10, 20 …). Satırlarda KDV yoksa belgenin alt toplamındaki tek KDV oranını her satıra yaz; okunamıyorsa null.
 - koli_ici_adet: birim Koli/Kasa/Kutu/Balya ise bir kolinin içindeki adet. "Koli İçi Adedi" sütunu, ürün adındaki "1X6" / "1x12" ya da "(12)", "12'li", "12 li", "x24", "24x", "12*1", "12 AD" ya da ayrı bir "Koli İçi" sütunundan oku. Birim Adet/Kg ise veya bulamıyorsan null. Gramaj/hacim (180G, 1L, 500 ML) koli içi adet DEĞİLDİR.

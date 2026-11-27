@@ -15,6 +15,9 @@ class OcrUrunModel {
   /// Koli/kasa satırında bir kolinin içindeki adet (AI'nın okuduğu).
   final double? koliIciAdet;
 
+  /// Satırın tüm iskonto TUTARLARININ toplamı (alt satırlardaki "-61,19").
+  final double? iskontoTutari;
+
   /// Faturadaki ayrı "Toplam Adet" (Top.Ad.) sütunu.
   final double? toplamAdet;
 
@@ -32,6 +35,7 @@ class OcrUrunModel {
     this.iskontoOrani,
     this.kod,
     this.koliIciAdet,
+    this.iskontoTutari,
     this.toplamAdet,
     this.fiyatKdvDahil = false,
     this.guven = 0.0,
@@ -49,6 +53,7 @@ class OcrUrunModel {
       iskontoOrani: _toDouble(json['iskonto_orani']),
       kod: json['kod']?.toString(),
       koliIciAdet: _toDouble(json['koli_ici_adet']),
+      iskontoTutari: _toDouble(json['iskonto_tutari']),
       toplamAdet: _toDouble(json['toplam_adet']),
       fiyatKdvDahil:
           json['fiyat_kdv_dahil'] == true ||
@@ -67,6 +72,7 @@ class OcrUrunModel {
     'iskonto_orani': iskontoOrani,
     'kod': kod,
     'koli_ici_adet': koliIciAdet,
+    'iskonto_tutari': iskontoTutari,
     'toplam_adet': toplamAdet,
     'fiyat_kdv_dahil': fiyatKdvDahil,
     'guven': guven,
@@ -84,6 +90,7 @@ class OcrUrunModel {
       iskontoOrani: iskontoOrani,
       kod: kod,
       koliIciAdet: koliIciAdet,
+      iskontoTutari: iskontoTutari,
       toplamAdet: toplamAdet,
       fiyatKdvDahil: fiyatKdvDahil,
       guven: guven ?? this.guven,

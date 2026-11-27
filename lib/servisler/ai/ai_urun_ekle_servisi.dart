@@ -11,7 +11,7 @@ import '../../modeller/urun_model.dart';
 import '../../depolar/urun_deposu.dart';
 import '../../servisler/log_servisi.dart';
 import '../../cekirdek/utils/para_utils.dart';
-import '../../cekirdek/utils/urun_oneri.dart' show faturaFiyatiSatirdan, faturaSatirKaynaklari, faturaToplamFarki, faturaToplamUyarisi;
+import '../../cekirdek/utils/urun_oneri.dart' show faturaEksikTutariTamamla, faturaFiyatiSatirdan, faturaSatirKaynaklari, faturaToplamFarki, faturaToplamUyarisi;
 
 class AiUrunEkleServisi {
   static final AiUrunEkleServisi _i = AiUrunEkleServisi._();
@@ -45,20 +45,17 @@ class AiUrunEkleServisi {
       var satirlar = await _faturaOku(dosya);
       var ara = _vision.sonAraToplam;
       _kaynaklariIsle(satirlar, ara);
-      if (satirlar.isNotEmpty &&
-          (faturaToplamUyarisi(satirlar, ara) != null || _supheliSayisi(satirlar) > 0)) {
+      // Okumalar bağımsız: sorun sürdükçe en çok [_ekOkumaSiniri] kez daha
+      // okunur, temiz sonuçta durulur. Canlı 2026-11-27: bulanık irsaliyede
+      // AI iki okumada üst üste aynı satırı yanlış okudu, üçüncüde doğru.
+      for (var ek = 0; ek < _ekOkumaSiniri && satirlar.isNotEmpty && _sorunlu(satirlar, ara); ek++) {
         _sonOkumaTekrarlandi = true;
-        final ikinci = await _faturaOku(dosya);
-        final ara2 = _vision.sonAraToplam;
-        _kaynaklariIsle(ikinci, ara2);
-        // Önce çelişkili satırı AZ olan, eşitse ara toplama YAKIN olan okuma.
-        final s1 = _supheliSayisi(satirlar);
-        final s2 = _supheliSayisi(ikinci);
-        final f1 = faturaToplamFarki(satirlar, ara) ?? double.infinity;
-        final f2 = faturaToplamFarki(ikinci, ara2) ?? double.infinity;
-        if (ikinci.isNotEmpty && (s2 < s1 || (s2 == s1 && f2 < f1))) {
-          satirlar = ikinci;
-          ara = ara2;
+        final yeni = await _faturaOku(dosya);
+        final araYeni = _vision.sonAraToplam;
+        _kaynaklariIsle(yeni, araYeni);
+        if (yeni.isNotEmpty && _dahaIyi(yeni, araYeni, satirlar, ara)) {
+          satirlar = yeni;
+          ara = araYeni;
         }
       }
       _sonAraToplam = ara;
@@ -73,11 +70,33 @@ class AiUrunEkleServisi {
   /// satır düzeltmesiyle) — her satırın adet fiyatı o kaynaktan hesaplanır
   /// (bkz. faturaSatirKaynaklari). Belgeyle çözülen çelişki şüpheli sayılmaz.
   static void _kaynaklariIsle(List<Map<String, dynamic>> satirlar, double? ara) {
+    faturaEksikTutariTamamla(satirlar, ara);
     final kaynaklar = faturaSatirKaynaklari(satirlar, ara);
     if (kaynaklar == null) return;
     for (var i = 0; i < satirlar.length; i++) {
       satirlar[i]['net_kaynagi'] = kaynaklar[i];
     }
+  }
+
+  /// İlk okumadan sonra en çok kaç kez daha okunur.
+  static const _ekOkumaSiniri = 2;
+
+  static bool _sorunlu(List<Map<String, dynamic>> satirlar, double? ara) =>
+      faturaToplamUyarisi(satirlar, ara) != null || _supheliSayisi(satirlar) > 0;
+
+  /// Önce çelişkili satırı AZ olan, eşitse ara toplama YAKIN olan okuma.
+  static bool _dahaIyi(
+    List<Map<String, dynamic>> yeni,
+    double? araYeni,
+    List<Map<String, dynamic>> eski,
+    double? araEski,
+  ) {
+    final s1 = _supheliSayisi(eski);
+    final s2 = _supheliSayisi(yeni);
+    if (s2 != s1) return s2 < s1;
+    final f1 = faturaToplamFarki(eski, araEski) ?? double.infinity;
+    final f2 = faturaToplamFarki(yeni, araYeni) ?? double.infinity;
+    return f2 < f1;
   }
 
   /// Kendi içinde çelişen (oran ↔ tutar, miktar ↔ tutar) satır sayısı.
@@ -347,6 +366,7 @@ Hiçbir alana uymuyorsa {} döndür. Sadece JSON yaz.
       'kdv_tutari',
       'koli_ici_adet',
       'toplam_adet',
+      'iskonto_tutari',
     ]) {
       if (sonuc.containsKey(field)) {
         sonuc[field] = _toDouble(sonuc[field]);
@@ -380,6 +400,9 @@ Hiçbir alana uymuyorsa {} döndür. Sadece JSON yaz.
     // takma adı yüzünden MİKTAR'a, "fiyat_kdv_dahil" "fiyat" yüzünden birim
     // fiyata eşlenip asıl değeri ezerdi — kanonik sayılır.
     'koli_ici_adet', 'toplam_adet', 'fiyat_kdv_dahil',
+    // "iskonto_tutari" gevşek eşleşmede "Tutar" takma adıyla TOPLAM_TUTAR'ı
+    // ezerdi.
+    'iskonto_tutari',
   };
 
   String? _normalizeKey(String key) {
@@ -471,6 +494,7 @@ Hiçbir alana uymuyorsa {} döndür. Sadece JSON yaz.
       'iskonto_orani': model.iskontoOrani,
       'kod': model.kod,
       'koli_ici_adet': model.koliIciAdet,
+      'iskonto_tutari': model.iskontoTutari,
       'toplam_adet': model.toplamAdet,
       'fiyat_kdv_dahil': model.fiyatKdvDahil,
       'guven': model.guven,

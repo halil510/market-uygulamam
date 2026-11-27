@@ -86,17 +86,18 @@ void main() {
   });
 
   test('iki okuma da tutmadı → ara toplama YAKIN olan seçilir', () async {
-    final cevaplar = [cevap(3196.57), cevap(3000.00)];
+    // Üç okuma da tutmadı (en çok 1 + 2 okuma) → en yakın olan.
+    final cevaplar = [cevap(3196.57), cevap(3000.00), cevap(3100.00)];
     var cagri = 0;
     AiModelSecici.testCagrisi = (_) async => cevaplar[cagri++];
     final s = AiUrunEkleServisi();
     final satirlar = await s.faturaUrunleriCikar(gorsel);
-    expect(cagri, 2);
+    expect(cagri, 3);
     expect(satirlar.first['toplam_tutar'], 3000.00);
   });
 
   test('ikinci okuma daha kötüyse ilk okuma korunur', () async {
-    final cevaplar = [cevap(3000.00), cevap(3500.00)];
+    final cevaplar = [cevap(3000.00), cevap(3500.00), cevap(3600.00)];
     var cagri = 0;
     AiModelSecici.testCagrisi = (_) async => cevaplar[cagri++];
     final s = AiUrunEkleServisi();
@@ -135,5 +136,26 @@ void main() {
     final satirlar = await s.faturaUrunleriCikar(gorsel);
     expect(cagri, 2);
     expect(satirlar.first['miktar'], 5.0);
+  });
+
+  test(
+    'iki okuma üst üste yanlış, üçüncü doğru → üçüncü kullanılır, sonra durur',
+    () async {
+      final cevaplar = [cevap(3196.57), cevap(3100.00), cevap(2994.74)];
+      var cagri = 0;
+      AiModelSecici.testCagrisi = (_) async => cevaplar[cagri++];
+      final s = AiUrunEkleServisi();
+      final satirlar = await s.faturaUrunleriCikar(gorsel);
+      expect(cagri, 3);
+      expect(satirlar.first['toplam_tutar'], 2994.74);
+    },
+  );
+
+  test('ikinci okuma doğruysa üçüncüye geçilmez', () async {
+    final cevaplar = [cevap(3196.57), cevap(2994.74)];
+    var cagri = 0;
+    AiModelSecici.testCagrisi = (_) async => cevaplar[cagri++];
+    await AiUrunEkleServisi().faturaUrunleriCikar(gorsel);
+    expect(cagri, 2);
   });
 }

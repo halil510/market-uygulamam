@@ -732,10 +732,13 @@ void main() {
         miktar: 1,
         toplamTutar: 2994.74,
         koliIciAdet: 12,
+        netKaynagi: 'tutar', // belge toplamı tutarları doğruluyor (canlı)
       );
       expect(f.supheli, isTrue);
       expect(f.uyari, contains('uyuşmuyor'));
-      expect(f.adetFiyati, isNot(249.56)); // eski hatalı sonuç
+      expect(f.adetFiyati, isNull); // yanlış fiyat yazmaktansa boş
+      expect(f.adetFiyatiKdvDahil, isNull);
+      expect(f.ad, 'CC PET 1L 1x12');
     });
 
     test(
@@ -765,6 +768,207 @@ void main() {
       );
       expect(f.supheli, isFalse);
       expect(f.adetFiyati, 9.0);
+    });
+  });
+
+  // Canlı 2026-11-27, 19:12 derlemesi: AI iskonto ORANI vermedi, Fanta 2L
+  // satır tutarını 386,41 yerine 385,41 okudu (1 adet 64,24, doğrusu 64,40).
+  // Faturada basılı iskonto TUTARI (−61,19) bağımsız ikinci kaynak.
+  group('Basılı iskonto tutarı', () {
+    test('brüt − iskonto tutarı: 447,60 − 61,19 = 386,41 ÷ 6 → 64,40', () {
+      final f = faturaFiyatiCoz(
+        ad: 'FANTA PORTAKAL PET2L 1X6DYS',
+        birim: 'Kasa',
+        birimFiyat: 447.60,
+        iskontoTutari: 61.19,
+        miktar: 1,
+        koliIciAdet: 6,
+        kdvOrani: 10,
+      );
+      expect(f.adetFiyati, 64.40);
+      expect(f.hesap, contains('61,19'));
+    });
+
+    test('zincir iskonto tutarları toplamı (201,83 + 1.443,23), 5 kasa', () {
+      final f = faturaFiyatiCoz(
+        ad: 'CC PET 1L 1x12',
+        birim: 'Kasa',
+        birimFiyat: 927.96,
+        iskontoTutari: 1645.06,
+        miktar: 5,
+        koliIciAdet: 12,
+        kdvOrani: 10,
+      );
+      expect(f.adetFiyati, 49.91);
+    });
+
+    test('basılı tutar ile satır tutarı çelişirse satır şüpheli', () {
+      final f = faturaFiyatiCoz(
+        ad: 'FANTA PORTAKAL PET2L 1X6DYS',
+        birim: 'Kasa',
+        birimFiyat: 447.60,
+        iskontoTutari: 61.19,
+        miktar: 1,
+        toplamTutar: 385.41,
+        koliIciAdet: 6,
+      );
+      expect(f.supheli, isTrue);
+      expect(f.adetFiyati, 64.40); // brüt − iskonto kalır
+    });
+
+    test(
+      'belge düzeyi: yanlış okunan satır tutarı iskonto tutarıyla düzeltilir',
+      () {
+        Map<String, dynamic> st(
+          double fiyat,
+          double it,
+          double m,
+          double tutar,
+        ) => {
+          'alis_fiyat': fiyat,
+          'iskonto_tutari': it,
+          'miktar': m,
+          'toplam_tutar': tutar,
+        };
+        final okuma = [
+          st(927.96, 1645.06, 5, 2994.74),
+          st(927.96, 301.77, 1, 626.19),
+          st(447.60, 61.19, 1, 385.41), // yanlış okunan tutar
+          st(457.80, 113.95, 1, 343.85),
+          st(493.68, 84.57, 1, 409.11),
+          st(548.52, 86.23, 1, 462.29),
+        ];
+        final k = faturaSatirKaynaklari(okuma, 5222.60);
+        expect(k, isNotNull);
+        expect(k![2], 'oran');
+        expect(faturaToplamUyarisi(okuma, 5222.60), isNull);
+      },
+    );
+
+    test('AI yanıtı: iskonto_tutari TOPLAM_TUTAR\'ı ezmez', () {
+      final m = AiUrunEkleServisi().ocrSatiriniCevir(
+        OcrUrunModel.fromJson({
+          'urun_adi': 'FANTA',
+          'birim_fiyat': 447.60,
+          'iskonto_tutari': '61,19',
+          'toplam_tutar': 386.41,
+          'miktar': 1,
+        }),
+      );
+      expect(m['iskonto_tutari'], 61.19);
+      expect(m['toplam_tutar'], 386.41);
+      expect(AiVisionServisi.faturaSatirSemasi, contains('iskonto_tutari'));
+    });
+  });
+
+  group('Miktar: basılı iskonto tutarından', () {
+    test('miktar 1 okundu, iskonto oranı yok ama iskonto tutarı var → (2.994,74 + 1.645,06) ÷ 927,96 = 5', () {
+      final f = faturaFiyatiCoz(
+        ad: 'CC PET 1L 1x12',
+        birim: 'Kasa',
+        birimFiyat: 927.96,
+        iskontoTutari: 1645.06,
+        miktar: 1,
+        toplamTutar: 2994.74,
+        koliIciAdet: 12,
+        kdvOrani: 10,
+      );
+      expect(f.adetFiyati, 49.91);
+      expect(f.uyari, contains('5 alındı'));
+    });
+
+    test('canlıdaki durum: miktar 1, iskonto bilgisi yok → fiyat YAZILMAZ (77,33 değil)', () {
+      final f = faturaFiyatiCoz(
+        ad: 'CC PET 1L 1x12 (12)',
+        birim: 'Kasa',
+        birimFiyat: 927.96,
+        miktar: 1,
+        toplamTutar: 2994.74,
+        koliIciAdet: 12,
+        kdvOrani: 10,
+        netKaynagi: 'tutar', // belge toplamı tutarları doğruluyor (canlı)
+      );
+      expect(f.adetFiyati, isNull);
+      expect(f.supheli, isTrue);
+      expect(f.uyari, contains('elle girin'));
+      expect(f.ad, 'CC PET 1L 1x12'); // "(12)" atıldı
+      expect(f.kdvOrani, 10);
+    });
+  });
+
+  group('Tutar doğrulanamıyorsa', () {
+    test('belge doğrulamıyor: fiyat oran/iskontodan, satır şüpheli', () {
+      final f = faturaFiyatiCoz(
+        ad: 'Su (12)',
+        birim: 'Koli',
+        birimFiyat: 120,
+        iskontoOrani: 10,
+        miktar: 1,
+        toplamTutar: 300,
+      );
+      expect(f.adetFiyati, 9.0);
+      expect(f.supheli, isTrue);
+    });
+
+    test('KDV dahil yazılmış tutar şüpheli DEĞİL', () {
+      final f = faturaFiyatiCoz(
+        ad: 'Un',
+        birim: 'Adet',
+        birimFiyat: 100,
+        miktar: 2,
+        toplamTutar: 240,
+        kdvOrani: 20,
+      );
+      expect(f.adetFiyati, 100.0);
+      expect(f.supheli, isFalse);
+    });
+  });
+
+  // Canlı 2026-11-27, 19:12 derlemesi sonrası: AI 1. satırın tutarını hiç
+  // vermedi + miktarı 1 okudu → 77,33 yazılıyordu (doğrusu 49,91).
+  group('Eksik satır tutarı ara toplamdan', () {
+    List<Map<String, dynamic>> okuma(double m) => [
+      {
+        'urun_adi': 'CC PET 1L 1x12',
+        'birim_adi': 'KASA',
+        'alis_fiyat': 927.96,
+        'miktar': m,
+        'koli_ici_adet': 12.0,
+        'kdv_orani': 10.0,
+      },
+      {'alis_fiyat': 927.96, 'miktar': 1.0, 'toplam_tutar': 626.19},
+      {'alis_fiyat': 447.60, 'miktar': 1.0, 'toplam_tutar': 386.41},
+      {'alis_fiyat': 457.80, 'miktar': 1.0, 'toplam_tutar': 343.85},
+      {'alis_fiyat': 493.68, 'miktar': 1.0, 'toplam_tutar': 409.11},
+      {'alis_fiyat': 548.52, 'miktar': 1.0, 'toplam_tutar': 462.29},
+    ];
+
+    test('tek eksik tutar ara toplamdan tamamlanır, miktar doğruysa 49,91', () {
+      final s = okuma(5);
+      faturaEksikTutariTamamla(s, 5222.60);
+      expect(s.first['toplam_tutar'], 2994.75);
+      expect(s.first['toplam_tutar_tahmini'], isTrue);
+      final k = faturaSatirKaynaklari(s, 5222.60)!;
+      final f = faturaFiyatiSatirdan({...s.first, 'net_kaynagi': k.first});
+      expect(f.adetFiyati, 49.91);
+    });
+
+    test(
+      'miktar da yanlışsa (1) fiyat YAZILMAZ, satır şüpheli — 77,33 değil',
+      () {
+        final s = okuma(1);
+        faturaEksikTutariTamamla(s, 5222.60);
+        final k = faturaSatirKaynaklari(s, 5222.60)!;
+        final f = faturaFiyatiSatirdan({...s.first, 'net_kaynagi': k.first});
+        expect(f.adetFiyati, isNull);
+        expect(f.supheli, isTrue);
+      },
+    );
+
+    test('iki satır eksikse tahmin edilmez', () {
+      final s = okuma(5)..[1].remove('toplam_tutar');
+      faturaEksikTutariTamamla(s, 5222.60);
+      expect(s.first.containsKey('toplam_tutar'), isFalse);
     });
   });
 }

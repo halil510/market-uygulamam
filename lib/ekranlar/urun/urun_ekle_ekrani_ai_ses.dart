@@ -20,7 +20,13 @@ extension _UrunEkleAiSesExt on _UrunEkleEkraniState {
       final b = (u['birim_adi'] ?? '').toString().trim();
       final isk = u['iskonto_orani'];
       final iskMetni = isk is num && isk > 0 ? ', %${isk.toStringAsFixed(0)} isk.' : '';
-      return '${ParaUtils.formatla(v.toDouble())}${b.isEmpty ? '' : ' / $b'} (KDV hariç$iskMetni)';
+      // Koli satırında forma yazılacak ADET alışı da gösterilir.
+      final ff = faturaFiyatiSatirdan(u);
+      final adet = ff.koliIci != null && ff.adetFiyati != null
+          ? '\n→ ${ff.koliIci} adet: 1 adet ${ParaUtils.formatla(ff.adetFiyati!)}'
+              '${ff.adetFiyatiKdvDahil != null ? ' (KDV dahil ${ParaUtils.formatla(ff.adetFiyatiKdvDahil!)})' : ''}'
+          : '';
+      return '${ParaUtils.formatla(v.toDouble())}${b.isEmpty ? '' : ' / $b'} (KDV hariç$iskMetni)$adet';
     }
     String miktar(Map<String, dynamic> u) {
       final m = u['miktar'];

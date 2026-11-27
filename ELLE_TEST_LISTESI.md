@@ -112,6 +112,8 @@ Veriler deneme verisi olduğu sürece yıkıcı testler serbest.
 84. Barkod okut (Barkod kutusundaki tarayıcı): kayıtlı bir ürünün barkodu → "Bu barkod kayıtlı — Ürünü Aç" sorar; Aç → o ürünün düzenleme ekranı. Yeni barkod → yalnız barkod/kod yazılır (anahtar yoksa "Yeni barkod — bilgileri girin").
 85. (Gemini anahtarı varken) ⋮ → Faturadan Ürün Ekle → listede alış fiyatı ve KDV görünür, satıra dokununca o ürün yüklenir: fiyat ALIŞ (KDV hariç) kutusuna gider, Satış Fiyatı boş kalır ("Satış fiyatını girin"), birim tanımlı birimlerden, KDV kutusu faturadaki oran. Faturadaki stok kodu barkod kutusuna YAZILMAZ. Windows'ta da çalışmalı.
 86. Anahtar yokken Faturadan / Kamera → "Gemini API anahtarı gerekli" der.
+87. (2026-11-27) Faturadan Ürün Ekle → koli satırlı fatura (ör. "SUCUK 180G (12)", 1 Koli, 2.155,92 ₺, %7 isk., KDV %1) → listede "→ 12 adet: 1 adet ₺167,08 (KDV dahil ₺168,75)" yazar. Satıra dokun → Alış (KDV hariç) 167,08, Alış (KDV Dahil) 168,75, Alış KDV %1, "1 Koli Kaç Adet?" 12, ad "(12)" olmadan; bildirimde "Hesap: ₺2.155,92 − %7 isk. = ₺2.005,01 ÷ 12 adet = ₺167,08". Birim ADET kalır (Koli yazılmaz).
+88. Koli içi adedi hiçbir yerde yazmayan koli satırı → alış YAZILMAZ, "koli içi adet okunamadı, 1 adetin alış fiyatını elle girin" uyarısı. Fiş (KDV dahil fiyatlı) okutunca KDV hariç alış geri hesaplanır.
 
 ## H. Güvenlik (senin tarafında)
 34. Supabase service anahtarını yenile (sohbete yapıştırılmıştı).

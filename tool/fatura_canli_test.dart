@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_secure_storage_windows/flutter_secure_storage_windows.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:market_plus/cekirdek/utils/urun_oneri.dart';
 import 'package:market_plus/servisler/ai/ai_model_secici.dart';
 import 'package:market_plus/servisler/ai/ai_urun_ekle_servisi.dart';
 import 'package:market_plus/servisler/ai/ai_vision_servisi.dart';
@@ -71,7 +72,11 @@ void main() {
     print('Neden (sonHata): ${v.sonHata ?? '-'}');
     final ai = AiUrunEkleServisi();
     for (final s in satirlar) {
-      print('FORMA: ${ai.ocrSatiriniCevir(s)}');
+      final m = ai.ocrSatiriniCevir(s);
+      print('FORMA: $m');
+      final f = faturaFiyatiSatirdan(m);
+      print('ADET : ${f.ad} | koli içi ${f.koliIci} (${f.koliIciKaynak}) | '
+          'alış ${f.adetFiyati} / KDV dahil ${f.adetFiyatiKdvDahil} | ${f.hesap ?? ''} | ${f.uyari ?? ''}');
     }
     for (final l in await gecici.query('app_log')) {
       print('LOG  : ${l['mesaj']} | ${(l['hata'] ?? '').toString().split('\n').first}');

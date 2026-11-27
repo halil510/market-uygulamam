@@ -490,16 +490,10 @@ extension _UrunEkleFormExt on _UrunEkleEkraniState {
 
     if (!sadeceBos) _aiDoldurulanAlanlar.clear();
 
-    // Fatura satırı: adet başına NET fiyat, koli içi adet ("(12)") ve
-    // koli birimi ayrıştırılır (bkz. faturaFiyatiCoz).
-    final ff = alisAl
-        ? faturaFiyatiCoz(
-            ad: _metin(b['urun_adi']),
-            birim: _metin(b['birim_adi']),
-            birimFiyat: (b['alis_fiyat'] as num?)?.toDouble(),
-            iskontoOrani: (b['iskonto_orani'] as num?)?.toDouble(),
-          )
-        : null;
+    // Fatura satırı: adet başına NET alış (KDV hariç + dahil), koli içi adet
+    // (toplam adet sütunu / AI / addaki "(12)") ve koli birimi ayrıştırılır
+    // (bkz. faturaFiyatiCoz). KDV 0 "okunamadı" sayılır.
+    final ff = alisAl ? faturaFiyatiSatirdan(b) : null;
 
     final ad = ff?.ad ?? _metin(b['urun_adi']);
     if (ad != null && (!sadeceBos || _bosAlan('urunAdi'))) {
@@ -554,16 +548,7 @@ extension _UrunEkleFormExt on _UrunEkleEkraniState {
       }
     }
 
-    if (ff != null) {
-      final alis = ff.adetFiyati;
-      if (alis != null && alis > 0 && (!sadeceBos || _bosAlan('alisFiyat'))) {
-        _c['alisFiyat']?.text = _sayiMetni(alis);
-        final isk = (b['iskonto_orani'] as num?) ?? 0;
-        yazilan.add('Alış (KDV hariç${isk > 0 ? ', %${isk.toStringAsFixed(0)} iskontolu' : ''}'
-            '${ff.koliIci != null ? ', adet başına' : ''}): ${ParaUtils.formatla(alis)}');
-      }
-      if (ff.uyari != null) uyari.add(ff.uyari!);
-    }
+    if (ff != null) _faturaAlisiYaz(ff, yazilan, uyari, sadeceBos: sadeceBos);
 
     if (yeniBarkod != null) {
       _c['barkod']!.text = yeniBarkod;
@@ -573,6 +558,71 @@ extension _UrunEkleFormExt on _UrunEkleEkraniState {
       _c['kod']!.text = _c['barkod']!.text.trim();
     }
     return (yazilan: yazilan, uyari: uyari);
+  }
+
+  /// Faturadan hesaplanan ADET başına alışı forma yazar: KDV hariç ve KDV
+  /// dahil alış birlikte, dinleyiciler KAPALIYKEN (birbirini yeniden
+  /// hesaplayıp 167,08'i 167,079'a çevirmesin), sonra kâr hesaplanır.
+  void _faturaAlisiYaz(
+    FaturaFiyati ff,
+    List<String> yazilan,
+    List<String> uyari, {
+    required bool sadeceBos,
+  }) {
+    if (ff.uyari != null) uyari.add(ff.uyari!);
+    if (sadeceBos && !_bosAlan('alisFiyat')) return;
+    final haric = ff.adetFiyati;
+    final dahil = ff.adetFiyatiKdvDahil;
+    if ((haric ?? 0) <= 0 && (dahil ?? 0) <= 0) return;
+
+    // Formdaki alış KDV'si fatura KDV'sinden farklıysa (kullanıcı elle
+    // seçmiş) KDV dahil alış FORMUN oranıyla hesaplanır, kullanıcı uyarılır.
+    final formKdv = ParaUtils.sayiCoz(_c['alisKdvOran']?.text) ?? 0;
+    final faturaKdv = ff.kdvOrani;
+    final ayniKdv = faturaKdv != null && (formKdv - faturaKdv).abs() < 0.001;
+
+    _hesaplamaCalisiyor = true;
+    try {
+      if (haric != null && haric > 0) {
+        _c['alisFiyat']?.text = _sayiMetni(haric);
+        final kdvli = ayniKdv && dahil != null
+            ? dahil
+            : ParaUtils.yuvarla(ParaUtils.kdvDahilFiyat(haric, formKdv));
+        _c['alisFiyatKdvDahil']?.text = _sayiMetni(kdvli);
+      } else {
+        // Fiyat KDV dahil yazılmış ama KDV oranı okunamamış: KDV dahil alış
+        // yazılır, KDV hariç formun oranıyla geri hesaplanır.
+        final kdvli = dahil!;
+        _c['alisFiyatKdvDahil']?.text = _sayiMetni(kdvli);
+        _c['alisFiyat']?.text = _sayiMetni(
+            ParaUtils.yuvarla(ParaUtils.kdvHaricFiyat(kdvli, formKdv)));
+      }
+    } finally {
+      _hesaplamaCalisiyor = false;
+    }
+    _karHesapla();
+
+    final adet = ff.koliIci != null ? ', 1 adet' : '';
+    yazilan.add('Alış (KDV hariç$adet): '
+        '${ParaUtils.formatla(ParaUtils.sayiCoz(_c['alisFiyat']?.text) ?? 0)}');
+    yazilan.add('Alış (KDV dahil %${_sayiMetni(formKdv)}$adet): '
+        '${ParaUtils.formatla(ParaUtils.sayiCoz(_c['alisFiyatKdvDahil']?.text) ?? 0)}');
+    if (ff.hesap != null) {
+      final kaynak = switch (ff.koliIciKaynak) {
+        'toplam adet' => ' (koli içi: faturadaki toplam adetten)',
+        'fatura' => ' (koli içi: faturadan okundu)',
+        'ad' => ' (koli içi: ürün adından)',
+        _ => '',
+      };
+      yazilan.add('Hesap: ${ff.hesap}$kaynak');
+    }
+    if (faturaKdv == null) {
+      uyari.add('Faturadan KDV okunamadı — alış KDV dahil %${_sayiMetni(formKdv)} ile '
+          "hesaplandı, KDV'yi kontrol edin");
+    } else if (!ayniKdv) {
+      uyari.add('Faturadaki KDV %${_sayiMetni(faturaKdv)}, formdaki %${_sayiMetni(formKdv)} — '
+          'KDV dahil alış formdaki orana göre yazıldı, kontrol edin');
+    }
   }
 
   /// Grup / marka / birim / KDV önerisi. Önce mağazanın KENDİ benzer

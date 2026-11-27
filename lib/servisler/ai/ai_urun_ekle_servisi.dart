@@ -288,7 +288,9 @@ Hiçbir alana uymuyorsa {} döndür. Sadece JSON yaz.
       'miktar',
       'toplam_tutar',
       'iskonto_orani',
-      'kdv_tutari'
+      'kdv_tutari',
+      'koli_ici_adet',
+      'toplam_adet',
     ]) {
       if (sonuc.containsKey(field)) {
         sonuc[field] = _toDouble(sonuc[field]);
@@ -318,6 +320,10 @@ Hiçbir alana uymuyorsa {} döndür. Sadece JSON yaz.
     'urun_adi', 'miktar', 'birim_adi', 'birim_fiyat', 'toplam_tutar',
     'kdv_orani', 'iskonto_orani', 'kod', 'barkod', 'guven', 'ana_grup',
     'alt_grup', 'alan1', 'alan2', 'alis_fiyat', 'satis_fiyati', 'marka',
+    // 2026-11-27: "koli_ici_adet"/"toplam_adet" gevşek eşleşmede "adet"
+    // takma adı yüzünden MİKTAR'a, "fiyat_kdv_dahil" "fiyat" yüzünden birim
+    // fiyata eşlenip asıl değeri ezerdi — kanonik sayılır.
+    'koli_ici_adet', 'toplam_adet', 'fiyat_kdv_dahil',
   };
 
   String? _normalizeKey(String key) {
@@ -408,6 +414,9 @@ Hiçbir alana uymuyorsa {} döndür. Sadece JSON yaz.
       'kdv_orani': model.kdvOrani,
       'iskonto_orani': model.iskontoOrani,
       'kod': model.kod,
+      'koli_ici_adet': model.koliIciAdet,
+      'toplam_adet': model.toplamAdet,
+      'fiyat_kdv_dahil': model.fiyatKdvDahil,
       'guven': model.guven,
     };
     return _normalizeUrunBilgisi(map);

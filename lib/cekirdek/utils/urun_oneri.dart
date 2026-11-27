@@ -9,6 +9,7 @@
 // Saf Dart — ekran yalnız sonucu forma yazar (test edilebilir).
 import '../../modeller/urun_model.dart';
 import 'metin_arama.dart';
+import 'para_utils.dart';
 
 /// Benzer ürünlerden çıkan öneri. Alan null ise önerilecek güvenilir değer yok.
 class UrunOnerisi {
@@ -45,10 +46,41 @@ class UrunOneriMotoru {
 
   /// Ad içindeki anlamsız (ölçü/ek) kelimeler — benzerlikte sayılmaz.
   static const _dolgu = {
-    'gr', 'kg', 'ml', 'lt', 'cl', 'adet', 'paket', 'koli', 'kutu', 'li',
-    'lu', 'lik', 'luk', 'ile', 've', 'icin', 'yeni', 'super', 'mini', 'maxi',
-    'buyuk', 'kucuk', 'orta', 'boy', 'pet', 'cam', 'teneke', 'gram', 'litre',
-    'kilo', 'kilogram', 'ekonomik', 'avantaj', 'firsat', 'promo',
+    'gr',
+    'kg',
+    'ml',
+    'lt',
+    'cl',
+    'adet',
+    'paket',
+    'koli',
+    'kutu',
+    'li',
+    'lu',
+    'lik',
+    'luk',
+    'ile',
+    've',
+    'icin',
+    'yeni',
+    'super',
+    'mini',
+    'maxi',
+    'buyuk',
+    'kucuk',
+    'orta',
+    'boy',
+    'pet',
+    'cam',
+    'teneke',
+    'gram',
+    'litre',
+    'kilo',
+    'kilogram',
+    'ekonomik',
+    'avantaj',
+    'firsat',
+    'promo',
   };
 
   /// Normalize edilmiş anlamlı kelimeler (≥3 harf, rakamla başlamayan).
@@ -93,7 +125,9 @@ class UrunOneriMotoru {
   }
 
   static String _enSik(Map<String, int> m) =>
-      (m.entries.toList()..sort((a, b) => b.value.compareTo(a.value))).first.key;
+      (m.entries.toList()..sort((a, b) => b.value.compareTo(a.value)))
+          .first
+          .key;
 
   /// Çoğunluk oyu: geçerli oyların en az [esik] kadarı aynıysa o değer.
   /// Değerler normalize edilerek sayılır, en sık yazımı döner.
@@ -123,11 +157,7 @@ class UrunOneriMotoru {
 
   /// [ad] için [urunler] içinden öneri üretir. [haricId]: düzenlenen ürünün
   /// kendisi (kendine benzetilmesin).
-  static UrunOnerisi oner(
-    String ad,
-    List<UrunModel> urunler, {
-    int? haricId,
-  }) {
+  static UrunOnerisi oner(String ad, List<UrunModel> urunler, {int? haricId}) {
     final k = kelimeler(ad);
     if (k.isEmpty || urunler.isEmpty) return UrunOnerisi.bos;
 
@@ -154,14 +184,19 @@ class UrunOneriMotoru {
     // ile "Çikolatalı Gofret") → o durumda daha yüksek çoğunluk istenir.
     final zayif = enIyi == 1 && anlamli.length >= 2;
     final esik = zayif ? 0.8 : 0.6;
-    final secilen = puanli.where((e) => e.$2 == enIyi).map((e) => e.$1).toList();
+    final secilen = puanli
+        .where((e) => e.$2 == enIyi)
+        .map((e) => e.$1)
+        .toList();
 
     final ana = _oy(secilen.map((u) => u.anaGrup), esik: esik);
     final alt = ana == null
         ? null
         : _oy(
             secilen
-                .where((u) => aramaNormalize(u.anaGrup ?? '') == aramaNormalize(ana))
+                .where(
+                  (u) => aramaNormalize(u.anaGrup ?? '') == aramaNormalize(ana),
+                )
                 .map((u) => u.altGrup),
             esik: esik,
           );
@@ -190,7 +225,8 @@ class UrunOneriMotoru {
     if (n.isEmpty) return null;
     for (final u in urunler) {
       if (u.id != null && u.id == haricId) continue;
-      if (aramaNormalize(u.urunAdi.trim()).replaceAll(RegExp(r'\s+'), ' ') == n) {
+      if (aramaNormalize(u.urunAdi.trim()).replaceAll(RegExp(r'\s+'), ' ') ==
+          n) {
         return u;
       }
     }
@@ -229,14 +265,36 @@ String? birimEsle(String? ham, List<String> tanimli) {
   final t = ham?.trim() ?? '';
   if (t.isEmpty) return null;
   const esanlam = {
-    'ad': 'adet', 'adt': 'adet', 'adet': 'adet', 'tane': 'adet', 'pcs': 'adet',
-    'kg': 'kg', 'kilo': 'kg', 'kilogram': 'kg', 'kgm': 'kg',
-    'g': 'gr', 'gr': 'gr', 'gram': 'gr', 'grm': 'gr',
-    'l': 'litre', 'lt': 'litre', 'ltr': 'litre', 'litre': 'litre', 'ltre': 'litre',
-    'ml': 'ml', 'mililitre': 'ml',
-    'pk': 'paket', 'pkt': 'paket', 'paket': 'paket',
-    'kl': 'koli', 'koli': 'koli', 'kol': 'koli',
-    'm': 'metre', 'mt': 'metre', 'mtr': 'metre', 'metre': 'metre',
+    'ad': 'adet',
+    'adt': 'adet',
+    'adet': 'adet',
+    'tane': 'adet',
+    'pcs': 'adet',
+    'kg': 'kg',
+    'kilo': 'kg',
+    'kilogram': 'kg',
+    'kgm': 'kg',
+    'g': 'gr',
+    'gr': 'gr',
+    'gram': 'gr',
+    'grm': 'gr',
+    'l': 'litre',
+    'lt': 'litre',
+    'ltr': 'litre',
+    'litre': 'litre',
+    'ltre': 'litre',
+    'ml': 'ml',
+    'mililitre': 'ml',
+    'pk': 'paket',
+    'pkt': 'paket',
+    'paket': 'paket',
+    'kl': 'koli',
+    'koli': 'koli',
+    'kol': 'koli',
+    'm': 'metre',
+    'mt': 'metre',
+    'mtr': 'metre',
+    'metre': 'metre',
   };
   final n = aramaNormalize(t).replaceAll('.', '');
   final hedefler = {n, ?esanlam[n]};
@@ -247,17 +305,34 @@ String? birimEsle(String? ham, List<String> tanimli) {
   return null;
 }
 
-/// Fatura satırından ADET başına NET alış fiyatı.
+/// Fatura satırından ADET başına NET alış fiyatı (KDV hariç ve KDV dahil).
+///
 /// Canlı fatura denemesinde bulundu (2026-11-26): toptancı faturasında birim
 /// "Koli", fiyat KOLİ başına ve iskontolu ("SUCUK 180G (12)", 2.155,92 ₺,
 /// %7 iskonto). Önceden koli brüt fiyatı ürünün (adet) alış fiyatı olarak
 /// yazılıyordu.
+///
+/// 2026-11-27 (kullanıcı isteği — "fatura okutunca içindeki adede göre alış ve
+/// alış KDV'liyi hesaplayarak yazsın"): koli içi adet artık 3 kaynaktan
+/// bulunur — faturadaki toplam adet sütunu (Top.Ad.) ÷ miktar, AI'nın okuduğu
+/// koli içi adet, addaki "(12)" / "12'li" / "x24". Satır tutarı birim fiyattan
+/// düşükse (iskonto sütunu okunamamış) net fiyat satır tutarından bulunur.
+/// Fiyat KDV dahil yazılmış faturada KDV hariç fiyat geri hesaplanır.
 class FaturaFiyati {
   /// Adet başına net alış (KDV hariç); hesaplanamadıysa null.
   final double? adetFiyati;
 
-  /// Koli içi adet (birim koli/kasa ise ve addan okunabildiyse).
+  /// Adet başına net alış (KDV dahil). KDV oranı okunamadıysa null.
+  final double? adetFiyatiKdvDahil;
+
+  /// Hesapta kullanılan KDV oranı (faturadan okunan).
+  final double? kdvOrani;
+
+  /// Koli içi adet (koli/kasa satırında).
   final int? koliIci;
+
+  /// Koli içi adet nereden bulundu ("toplam adet", "fatura", "ad").
+  final String? koliIciKaynak;
 
   /// Koli tipi birim mi (Koli, Kasa, Kutu, Balya)?
   final bool koliMi;
@@ -265,61 +340,236 @@ class FaturaFiyati {
   /// Koli adedi ("(12)") ayıklanmış ürün adı.
   final String? ad;
 
+  /// Kullanıcıya gösterilecek hesap özeti (ör. "2.155,92 − %7 = 2.005,01 ÷ 12").
+  final String? hesap;
+
   /// Kullanıcıya söylenecek not (ör. koli içi bulunamadı).
   final String? uyari;
 
   const FaturaFiyati({
     this.adetFiyati,
+    this.adetFiyatiKdvDahil,
+    this.kdvOrani,
     this.koliIci,
+    this.koliIciKaynak,
     this.koliMi = false,
     this.ad,
+    this.hesap,
     this.uyari,
   });
 }
 
-const _koliBirimleri = {'koli', 'kl', 'kol', 'kasa', 'ks', 'kutu', 'balya'};
+const _koliBirimleri = {
+  'koli',
+  'kl',
+  'kol',
+  'kasa',
+  'ks',
+  'kutu',
+  'balya',
+  'koli/adet',
+};
+
+int? _tamSayi(num? v) {
+  if (v == null || v <= 0) return null;
+  final r = v.round();
+  return (v - r).abs() < 0.001 ? r : null;
+}
 
 FaturaFiyati faturaFiyatiCoz({
   required String? ad,
   required String? birim,
   required double? birimFiyat,
   double? iskontoOrani,
+  double? miktar,
+  double? toplamTutar,
+  double? kdvOrani,
+  num? koliIciAdet,
+  double? toplamAdet,
+  bool fiyatKdvDahil = false,
 }) {
   final temizAd = ad?.trim();
-  if (birimFiyat == null || birimFiyat <= 0) return FaturaFiyati(ad: temizAd);
-  final isk = iskontoOrani ?? 0;
-  final net = (isk > 0 && isk < 100) ? birimFiyat * (1 - isk / 100) : birimFiyat;
-  final b = aramaNormalize(birim?.trim() ?? '').replaceAll('.', '');
-  if (!_koliBirimleri.contains(b)) {
-    return FaturaFiyati(adetFiyati: _yuvarla(net), ad: temizAd);
-  }
-  // Koli içi adet: adın sonundaki "(12)" ya da "12'li / 12li / x12".
-  int? ic;
-  var yeniAd = temizAd;
-  final parantez = RegExp(r'\s*\((\d{1,3})\)\s*$').firstMatch(temizAd ?? '');
-  if (parantez != null) {
-    ic = int.parse(parantez.group(1)!);
-    yeniAd = temizAd!.substring(0, parantez.start).trim();
-  } else {
-    final li = RegExp(r"(?:^|\s)(?:x\s*(\d{1,3})|(\d{1,3})\s*['’]?\s*(?:li|lı|lu|lü))(?=\s|$)",
-            caseSensitive: false)
-        .firstMatch(temizAd ?? '');
-    if (li != null) ic = int.parse(li.group(1) ?? li.group(2)!);
-  }
-  if (ic == null || ic < 2) {
-    return FaturaFiyati(
-      koliMi: true,
-      ad: temizAd,
-      uyari: 'Faturada fiyat ${birim ?? 'koli'} başına (${_yuvarla(net)} ₺, iskontolu) — '
-          'koli içi adet okunamadı, adet alış fiyatını elle girin',
+  final kdv = (kdvOrani != null && kdvOrani >= 0 && kdvOrani <= 30)
+      ? kdvOrani
+      : null;
+  final m = (miktar != null && miktar > 0) ? miktar : null;
+  final isk = (iskontoOrani != null && iskontoOrani > 0 && iskontoOrani < 100)
+      ? iskontoOrani
+      : 0.0;
+
+  // 1) Fatura birimi (koli/adet) başına NET fiyat.
+  double? net;
+  final adimlar = <String>[];
+  if (birimFiyat != null && birimFiyat > 0) {
+    net = isk > 0 ? birimFiyat * (1 - isk / 100) : birimFiyat;
+    adimlar.add(
+      isk > 0
+          ? '${ParaUtils.formatla(birimFiyat)} − %${_oranMetni(isk)} isk. = ${ParaUtils.formatla(ParaUtils.yuvarla(net))}'
+          : ParaUtils.formatla(birimFiyat),
     );
   }
-  return FaturaFiyati(
-    adetFiyati: _yuvarla(net / ic),
-    koliIci: ic,
-    koliMi: true,
+  // Satır tutarı ÷ miktar: iskonto sütunu okunamadıysa gerçek net fiyat budur.
+  // Yalnız birim fiyattan DÜŞÜKSE (ve makul aralıktaysa) kullanılır — tutar
+  // KDV dahil yazılmışsa birim fiyattan yüksek çıkar, o zaman dokunulmaz.
+  if (toplamTutar != null && toplamTutar > 0 && m != null) {
+    final satirNet = toplamTutar / m;
+    if (net == null) {
+      net = satirNet;
+      adimlar.add('${ParaUtils.formatla(toplamTutar)} ÷ ${_oranMetni(m)}');
+    } else if (isk == 0 && satirNet < net * 0.995 && satirNet > net * 0.5) {
+      net = satirNet;
+      adimlar
+        ..clear()
+        ..add(
+          'satır tutarı ${ParaUtils.formatla(toplamTutar)} ÷ ${_oranMetni(m)} = '
+          '${ParaUtils.formatla(ParaUtils.yuvarla(satirNet))}',
+        );
+    }
+  }
+  if (net == null || net <= 0) return FaturaFiyati(ad: temizAd);
+
+  // 2) Koli mi, koli içi kaç adet?
+  final b = aramaNormalize(birim?.trim() ?? '').replaceAll('.', '');
+  var koliMi = _koliBirimleri.contains(b);
+  int? ic;
+  String? kaynak;
+  var yeniAd = temizAd;
+
+  // a) Faturadaki toplam adet sütunu (Top.Ad.) ÷ miktar — en sağlam kaynak.
+  if (toplamAdet != null && m != null && toplamAdet > m) {
+    final oran = _tamSayi(toplamAdet / m);
+    if (oran != null && oran >= 2) {
+      ic = oran;
+      kaynak = 'toplam adet';
+      koliMi = true; // birim "Paket" yazsa da fiyat koli başına
+    }
+  }
+  // Addaki "(12)" her durumda addan ayıklanır (koli satırında).
+  final parantez = RegExp(r'\s*\((\d{1,3})\)\s*$').firstMatch(temizAd ?? '');
+  int? addan;
+  if (parantez != null) {
+    addan = int.parse(parantez.group(1)!);
+  } else {
+    final li = RegExp(
+      r"(?:^|\s)(?:x\s*(\d{1,3})|(\d{1,3})\s*['’]?\s*(?:li|lı|lu|lü))(?=\s|$)",
+      caseSensitive: false,
+    ).firstMatch(temizAd ?? '');
+    if (li != null) addan = int.parse(li.group(1) ?? li.group(2)!);
+  }
+  if (koliMi) {
+    if (parantez != null) yeniAd = temizAd!.substring(0, parantez.start).trim();
+    // b) AI'nın okuduğu koli içi adet.
+    final ai = _tamSayi(koliIciAdet);
+    if (ic == null && ai != null && ai >= 2) {
+      ic = ai;
+      kaynak = 'fatura';
+    }
+    // c) Ad: "(12)", "12'li", "x24".
+    if (ic == null && addan != null && addan >= 2) {
+      ic = addan;
+      kaynak = 'ad';
+    }
+  }
+
+  if (!koliMi) {
+    return _sonuc(net, kdv, fiyatKdvDahil, ad: temizAd, adimlar: adimlar);
+  }
+  if (ic == null) {
+    return FaturaFiyati(
+      koliMi: true,
+      ad: yeniAd,
+      kdvOrani: kdv,
+      uyari:
+          'Faturada fiyat ${birim ?? 'koli'} başına (${ParaUtils.formatla(ParaUtils.yuvarla(net))}'
+          '${isk > 0 ? ', iskontolu' : ''}) — koli içi adet okunamadı, '
+          '1 adetin alış fiyatını elle girin (koli fiyatı ÷ koli içi adet)',
+    );
+  }
+  adimlar.add('÷ $ic adet');
+  return _sonuc(
+    net / ic,
+    kdv,
+    fiyatKdvDahil,
     ad: yeniAd,
+    adimlar: adimlar,
+    koliIci: ic,
+    kaynak: kaynak,
   );
 }
 
-double _yuvarla(double v) => (v * 100).roundToDouble() / 100;
+FaturaFiyati _sonuc(
+  double adetNet,
+  double? kdv,
+  bool fiyatKdvDahil, {
+  String? ad,
+  required List<String> adimlar,
+  int? koliIci,
+  String? kaynak,
+}) {
+  double? haric;
+  double? dahil;
+  String? uyari;
+  if (fiyatKdvDahil) {
+    dahil = ParaUtils.yuvarla(adetNet);
+    if (kdv != null) {
+      haric = ParaUtils.yuvarla(ParaUtils.kdvHaricFiyat(adetNet, kdv));
+    } else {
+      uyari =
+          'Faturadaki fiyat KDV dahil ama KDV oranı okunamadı — KDV\'yi seçin';
+    }
+  } else {
+    haric = ParaUtils.yuvarla(adetNet);
+    if (kdv != null) {
+      dahil = ParaUtils.yuvarla(ParaUtils.kdvDahilFiyat(adetNet, kdv));
+    }
+  }
+  // Özet yalnız gerçek bir hesap varsa (iskonto / bölme): "₺2.155,92 − %7
+  // isk. = ₺2.005,01 ÷ 12 adet = ₺167,08". Düz birim fiyat → özet yok.
+  String? hesapMetni;
+  final birlesik = adimlar.join(' ');
+  if (birlesik.contains('÷') || birlesik.contains('−')) {
+    hesapMetni = adimlar.last.contains('=')
+        ? birlesik
+        : '$birlesik = ${ParaUtils.formatla(adetNet)}';
+  }
+  return FaturaFiyati(
+    adetFiyati: haric,
+    adetFiyatiKdvDahil: dahil,
+    kdvOrani: kdv,
+    koliIci: koliIci,
+    koliIciKaynak: kaynak,
+    koliMi: koliIci != null,
+    ad: ad,
+    hesap: hesapMetni,
+    uyari: uyari,
+  );
+}
+
+String _oranMetni(num v) => v == v.roundToDouble()
+    ? v.toStringAsFixed(0)
+    : v.toStringAsFixed(2).replaceFirst(RegExp(r'0$'), '');
+
+/// Fatura satırı haritasından (AiUrunEkleServisi çıktısı: 'alis_fiyat',
+/// 'iskonto_orani', 'miktar', 'toplam_tutar', 'kdv_orani', 'koli_ici_adet',
+/// 'toplam_adet', 'fiyat_kdv_dahil') adet fiyatı — form ve seçim penceresinin
+/// ORTAK yolu. 0 / boş sayılar "okunamadı" sayılır (KDV 0 dahil).
+FaturaFiyati faturaFiyatiSatirdan(Map<String, dynamic> b) {
+  double? sayi(Object? v) => v is num && v > 0 ? v.toDouble() : null;
+  String? metin(Object? v) {
+    final t = v?.toString().trim();
+    return (t == null || t.isEmpty || t == 'null') ? null : t;
+  }
+
+  return faturaFiyatiCoz(
+    ad: metin(b['urun_adi']),
+    birim: metin(b['birim_adi']),
+    birimFiyat: sayi(b['alis_fiyat']),
+    iskontoOrani: sayi(b['iskonto_orani']),
+    miktar: sayi(b['miktar']),
+    toplamTutar: sayi(b['toplam_tutar']),
+    kdvOrani: sayi(b['kdv_orani']),
+    koliIciAdet: sayi(b['koli_ici_adet']),
+    toplamAdet: sayi(b['toplam_adet']),
+    fiyatKdvDahil: b['fiyat_kdv_dahil'] == true,
+  );
+}

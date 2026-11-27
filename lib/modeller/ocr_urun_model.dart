@@ -1,5 +1,6 @@
 // lib/modeller/ocr_urun_model.dart
 // OCR'den çıkan her bir ürün için güven skorlu model
+import '../cekirdek/utils/para_utils.dart';
 
 class OcrUrunModel {
   final String? urunAdi;
@@ -10,6 +11,15 @@ class OcrUrunModel {
   final double? kdvOrani;
   final double? iskontoOrani;
   final String? kod;
+
+  /// Koli/kasa satırında bir kolinin içindeki adet (AI'nın okuduğu).
+  final double? koliIciAdet;
+
+  /// Faturadaki ayrı "Toplam Adet" (Top.Ad.) sütunu.
+  final double? toplamAdet;
+
+  /// Birim fiyat KDV DAHİL yazılmış mı (perakende fiş).
+  final bool fiyatKdvDahil;
   double guven; // final değil, sonradan değiştirilebilir
 
   OcrUrunModel({
@@ -21,6 +31,9 @@ class OcrUrunModel {
     this.kdvOrani,
     this.iskontoOrani,
     this.kod,
+    this.koliIciAdet,
+    this.toplamAdet,
+    this.fiyatKdvDahil = false,
     this.guven = 0.0,
   });
 
@@ -35,6 +48,11 @@ class OcrUrunModel {
       kdvOrani: _toDouble(json['kdv_orani']),
       iskontoOrani: _toDouble(json['iskonto_orani']),
       kod: json['kod']?.toString(),
+      koliIciAdet: _toDouble(json['koli_ici_adet']),
+      toplamAdet: _toDouble(json['toplam_adet']),
+      fiyatKdvDahil:
+          json['fiyat_kdv_dahil'] == true ||
+          json['fiyat_kdv_dahil']?.toString().toLowerCase() == 'true',
       guven: _toDouble(json['guven']) ?? 0.0,
     );
   }
@@ -48,6 +66,9 @@ class OcrUrunModel {
     'kdv_orani': kdvOrani,
     'iskonto_orani': iskontoOrani,
     'kod': kod,
+    'koli_ici_adet': koliIciAdet,
+    'toplam_adet': toplamAdet,
+    'fiyat_kdv_dahil': fiyatKdvDahil,
     'guven': guven,
   };
 
@@ -62,6 +83,9 @@ class OcrUrunModel {
       kdvOrani: kdvOrani,
       iskontoOrani: iskontoOrani,
       kod: kod,
+      koliIciAdet: koliIciAdet,
+      toplamAdet: toplamAdet,
+      fiyatKdvDahil: fiyatKdvDahil,
       guven: guven ?? this.guven,
     );
   }
@@ -70,8 +94,10 @@ class OcrUrunModel {
     if (v == null) return null;
     if (v is num) return v.toDouble();
     if (v is String) {
-      final cleaned = v.replaceAll(RegExp(r'[^\d.,]'), '').replaceAll(',', '.');
-      return double.tryParse(cleaned);
+      // "2.155,92 TL", "%7,00" → ParaUtils.sayiCoz (CLAUDE.md §3.1). Önceden
+      // ',' → '.' yapılıp double.tryParse: "2.155,92" → "2.155.92" → null,
+      // fiyat hiç gelmiyordu.
+      return ParaUtils.sayiCoz(v.replaceAll(RegExp(r'[^\d.,\-]'), ''));
     }
     return null;
   }

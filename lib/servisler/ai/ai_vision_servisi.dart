@@ -122,6 +122,48 @@ class AiVisionServisi {
   Future<String> _geminiCagir(String apiKey, List<Content> icerik, Duration sure) =>
       AiModelSecici.uret(apiKey, icerik, sure: sure);
 
+  /// Fatura satırı JSON şeması + okuma kuralları — metin (OCR) ve görsel/PDF
+  /// istemlerinin ORTAK kaynağı (önceden iki ayrı kopyaydı).
+  ///
+  /// 2026-11-27: koli içi adet, toplam adet ve "fiyat KDV dahil mi" alanları
+  /// eklendi; adet başına alış ürün formunda faturaFiyatiCoz ile hesaplanır
+  /// (AI'ya hesap YAPTIRILMAZ — yalnız faturada yazanı okur, aritmetik Dart'ta).
+  static const faturaSatirSemasi = '''
+Ürünleri aşağıdaki JSON formatında çıkar:
+{
+  "urunler": [
+    {
+      "urun_adi": "string",
+      "miktar": number,
+      "birim_adi": "string",
+      "birim_fiyat": number,
+      "iskonto_orani": number,
+      "toplam_tutar": number,
+      "kdv_orani": number,
+      "koli_ici_adet": number,
+      "toplam_adet": number,
+      "fiyat_kdv_dahil": boolean,
+      "kod": "string"
+    }
+  ]
+}
+
+Kurallar:
+- Tüm sayıları sayı olarak ver; TL, % veya binlik ayıracı koyma ("2.155,92" → 2155.92, "%7,00" → 7).
+- birim_adi: faturadaki miktar birimi aynen (Adet, Koli, Kasa, Paket, Kg…). "1Koli" → miktar 1, birim_adi "Koli".
+- birim_fiyat: faturada o satırın Birim Fiyat sütununda yazan değer (iskonto UYGULANMAMIŞ), birim_adi başına.
+- iskonto_orani: satırdaki iskonto yüzdesi; yoksa 0.
+- toplam_tutar: satırın İSKONTO SONRASI, KDV HARİÇ tutarı (Mal Hizmet Tutarı / Tutar sütunu).
+- kdv_orani: satırdaki KDV yüzdesi (1, 10, 20 …); okunamıyorsa null.
+- koli_ici_adet: birim Koli/Kasa/Kutu/Balya ise bir kolinin içindeki adet. Ürün adındaki "(12)", "12'li", "12 li", "x24", "24x", "12*1", "12 AD" ya da ayrı bir "Koli İçi" sütunundan oku. Birim Adet/Kg ise veya bulamıyorsan null. Gramaj/hacim (180G, 1L, 500 ML) koli içi adet DEĞİLDİR.
+- toplam_adet: faturada ayrı bir toplam adet sütunu (Top.Ad., Toplam Adet) varsa o değer; yoksa null.
+- fiyat_kdv_dahil: birim fiyat KDV DAHİL yazılmışsa true (perakende fiş gibi); e-Fatura / normal faturada false.
+- urun_adi: faturada yazdığı gibi, koli içi işaretiyle birlikte ("SUCUK 180G (12)").
+- kod: satırdaki ürün kodu veya barkod (varsa).
+
+Sadece JSON çıktısı ver, başka bir şey yazma. Emin olmadığın alanları null bırak.
+''';
+
   /// Gemini JSON cevabından ürün listesi: {"urunler":[…]} ya da düz liste.
   /// Çözülemeyen cevapta null; "ürün yok" cevabında boş liste.
   @visibleForTesting
@@ -254,23 +296,7 @@ Ham metin:
 $hamMetin
 ---
 
-Ürünleri aşağıdaki JSON formatında çıkar. **Tüm sayısal değerleri (miktar, fiyat, KDV) mutlaka sayı olarak ver, yanlarına TL veya virgül koyma. Örneğin "49,90" yerine 49.90 yaz.**
-{
-  "urunler": [
-    {
-      "urun_adi": "string",
-      "miktar": number,
-      "birim_adi": "string",
-      "birim_fiyat": number,
-      "toplam_tutar": number,
-      "kdv_orani": number,
-      "iskonto_orani": number,
-      "kod": "string"
-    }
-  ]
-}
-
-Sadece JSON çıktısı ver, başka bir şey yazma. Emin olmadığın alanları null veya 0 bırak.
+$faturaSatirSemasi
 ''';
 
       // Zaman aşımı yoktu (ağ takılınca bekleme sonsuzdu); model bulunamazsa
@@ -326,33 +352,14 @@ Sadece JSON çıktısı ver, başka bir şey yazma. Emin olmadığın alanları 
     try {
 
 
-      const prompt = '''
+      final prompt = '''
 Bu bir marketin/dükkanın tedarikçiden aldığı faturanın veya fiş/irsaliyenin
 fotoğrafı ya da PDF'idir (birden çok sayfa olabilir — hepsini oku). Dikkatle incele (bulanık, eğik veya soluk olsa
 bile elinden geleni yap) ve içindeki TÜM ürün satırlarını bir JSON listesi
 olarak çıkar.
 
-Aşağıdaki JSON formatında çıkar. **Tüm sayısal değerleri (miktar, fiyat,
-KDV) mutlaka sayı olarak ver, yanlarına TL veya virgül koyma. Örneğin
-"49,90" yerine 49.90 yaz.**
-{
-  "urunler": [
-    {
-      "urun_adi": "string",
-      "miktar": number,
-      "birim_adi": "string",
-      "birim_fiyat": number,
-      "toplam_tutar": number,
-      "kdv_orani": number,
-      "iskonto_orani": number,
-      "kod": "string"
-    }
-  ]
-}
-
-Sadece JSON çıktısı ver, başka bir şey yazma. Emin olmadığın alanları
-null veya 0 bırak. Fotoğrafta hiçbir ürün satırı okunamıyorsa
-{"urunler": []} döndür.
+$faturaSatirSemasi
+Fotoğrafta hiçbir ürün satırı okunamıyorsa {"urunler": []} döndür.
 ''';
 
       final content = Content.multi([

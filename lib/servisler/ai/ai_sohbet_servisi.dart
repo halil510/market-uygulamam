@@ -2,6 +2,7 @@
 // Tüm AI sohbet mantığı — doğru DB kolonları ile
 import 'package:intl/intl.dart';
 import '../../veri/database/veritabani.dart';
+import '../../depolar/kasa_deposu.dart';
 import '../../servisler/log_servisi.dart';
 import 'ai_modeller.dart';
 import 'ai_anlayici.dart';
@@ -446,10 +447,8 @@ class AiSohbetServisi {
 
   // ── Kasa ─────────────────────────────────────────────────────────────────
   Future<String> _kasaCevap() async {
-    final db   = await Veritabani().db;
-    final rows = await db.rawQuery(
-      'SELECT bakiye_sonrasi FROM kasa_hareketleri ORDER BY tarih DESC, id DESC LIMIT 1');
-    final bak = rows.isEmpty ? 0.0 : (rows.first['bakiye_sonrasi'] as num?)?.toDouble() ?? 0;
+    // Kasa ekranıyla AYNI kaynak (silinmiş/şube filtreli) — market denetimi 2026-11-28.
+    final bak = await KasaDeposu().guncelBakiye();
     return '💵 Güncel kasa bakiyesi: ${_p.format(bak)} TL';
   }
 
@@ -672,6 +671,7 @@ class AiSohbetServisi {
       SELECT ch.tarih, ch.fis_tipi, ch.borc, ch.alacak, c.unvan
       FROM cari_hareket ch
       JOIN cari c ON ch.cari_id = c.id
+      WHERE ch.is_deleted = 0 AND c.is_deleted = 0
       ORDER BY ch.tarih DESC, ch.id DESC LIMIT ?
     ''', [limit]);
     if (rows.isEmpty) return 'Cari hareket bulunamadı.';
@@ -695,6 +695,7 @@ class AiSohbetServisi {
       FROM cari_hareket
       WHERE ${TarihUtils.aralikSql('tarih', bas, bit)}
         AND fis_tipi IN ('Tahsilat', 'Ödeme', 'Odeme')
+        AND is_deleted = 0
     ''', [bas.toIso8601String(), bit.toIso8601String()]);
     final tah = (rows.first['tahsilat'] as num?)?.toDouble() ?? 0;
     final ode = (rows.first['odeme'] as num?)?.toDouble() ?? 0;

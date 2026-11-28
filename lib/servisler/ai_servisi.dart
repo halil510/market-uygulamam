@@ -3,6 +3,7 @@
 import 'ai/ai_sohbet_servisi.dart';
 import 'log_servisi.dart';
 import '../veri/database/veritabani.dart';
+import '../depolar/kasa_deposu.dart';
 import '../cekirdek/utils/tarih_utils.dart';
 export 'ai/ai_modeller.dart';
 export 'ai/ai_sohbet_servisi.dart';
@@ -46,9 +47,8 @@ class AiServisi {
         WHERE ${TarihUtils.aralikSql('st.tarih', basT, bitT)} AND st.iptal=0 AND st.is_deleted=0 AND st.sync_cakisma_kopyasi = 0
       ''', [bas, bit])).first;
 
-      final kasa = (await db.rawQuery(
-        'SELECT bakiye_sonrasi FROM kasa_hareketleri ORDER BY tarih DESC, id DESC LIMIT 1'
-      ));
+      // Kasa ekranıyla AYNI kaynak (silinmiş/şube filtreli) — market denetimi 2026-11-28.
+      final kasaBakiye = await KasaDeposu().guncelBakiye();
 
       // 🔴🔴 Derin analizde bulundu: ai_sohbet_servisi.dart ve
       // ai_rapor_servisi.dart'ta bulduğum AYNI hata — "kar" (AI
@@ -78,7 +78,7 @@ class AiServisi {
         'satis_sayisi':  islem,
         'ortalama_sepet': islem > 0 ? ciro / islem : 0.0,
         'kritik_stok':   kritikSayi,
-        'kasa':          kasa.isEmpty ? 0.0 : (kasa.first['bakiye_sonrasi'] as num?)?.toDouble() ?? 0,
+        'kasa':          kasaBakiye,
       };
     } catch (e, st) { LogServisi().hata('AiServisi.gunlukOzet', hata: e, yigin: st); return {}; }
   }

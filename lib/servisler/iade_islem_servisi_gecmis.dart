@@ -142,13 +142,13 @@ extension IadeIslemServisiGecmis on IadeIslemServisi {
         final ekBorc = gercekEtki ? (isTedarikci ? toplam : 0) : toplam;
         final ekAlacak = gercekEtki ? (isTedarikci ? 0 : toplam) : toplam;
         final mevcut = await txn.rawQuery(
-            "SELECT id, alacak, borc FROM cari_hareket WHERE fis_id = ? AND cari_id = ? AND fis_tipi IN ('İade','Alım İadesi')",
+            "SELECT id, alacak, borc FROM cari_hareket WHERE fis_id = ? AND cari_id = ? AND fis_tipi IN ('İade','Alım İadesi') AND is_deleted = 0",
             [iadeId, cariId]);
         if (mevcut.isNotEmpty) {
           final eskiAlacak = (mevcut.first['alacak'] as num?)?.toDouble() ?? 0;
           final eskiBorc = (mevcut.first['borc'] as num?)?.toDouble() ?? 0;
           await txn.rawUpdate(
-              "UPDATE cari_hareket SET alacak = ?, borc = ?, last_updated = ? WHERE fis_id = ? AND cari_id = ? AND fis_tipi IN ('İade','Alım İadesi')",
+              "UPDATE cari_hareket SET alacak = ?, borc = ?, last_updated = ? WHERE fis_id = ? AND cari_id = ? AND fis_tipi IN ('İade','Alım İadesi') AND is_deleted = 0",
               [
                 eskiAlacak + ekAlacak,
                 eskiBorc + ekBorc,
@@ -627,13 +627,13 @@ extension IadeIslemServisiGecmis on IadeIslemServisi {
         final yeniBorc = gercekEtki ? (isTedarikci ? toplam : 0) : toplam;
         final yeniAlacak = gercekEtki ? (isTedarikci ? 0 : toplam) : toplam;
         final mevcut = await txn.rawQuery(
-            "SELECT id, alacak, borc FROM cari_hareket WHERE fis_id = ? AND cari_id = ? AND fis_tipi IN ('İade','Alım İadesi')",
+            "SELECT id, alacak, borc FROM cari_hareket WHERE fis_id = ? AND cari_id = ? AND fis_tipi IN ('İade','Alım İadesi') AND is_deleted = 0",
             [iadeId, cariId]);
         if (mevcut.isNotEmpty) {
           final eskiAlacak = (mevcut.first['alacak'] as num?)?.toDouble() ?? 0;
           final eskiBorc = (mevcut.first['borc'] as num?)?.toDouble() ?? 0;
           await txn.rawUpdate(
-              "UPDATE cari_hareket SET alacak=?, borc=?, last_updated=? WHERE fis_id=? AND cari_id=? AND fis_tipi IN ('İade','Alım İadesi')",
+              "UPDATE cari_hareket SET alacak=?, borc=?, last_updated=? WHERE fis_id=? AND cari_id=? AND fis_tipi IN ('İade','Alım İadesi') AND is_deleted = 0",
               [eskiAlacak + yeniAlacak, eskiBorc + yeniBorc, now, iadeId, cariId]);
         } else {
           await txn.insert('cari_hareket', {

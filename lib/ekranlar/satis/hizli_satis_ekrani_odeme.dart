@@ -211,75 +211,90 @@ extension _HizliSatisOdemeExt on _HizliSatisEkraniState {
   Future<double?> _nakitAlintiSor(double toplam) async {
     _dialogAcik = true;
     final ctrl = TextEditingController();
+    String? hata;
     final sonuc = await showDialog<double?>(
       context: context,
       barrierDismissible: false,
       builder: (ctx) => PopScope(
         canPop: true,
         onPopInvokedWithResult: (didPop, result) { _dialogAcik = false; },
-        child: AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: const Text('Nakit Ödeme'),
-          content: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text('Toplam: ${ParaUtils.formatla(toplam)}',
-                style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 16),
-            TextField(
-              controller: ctrl,
-              autofocus: true,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
-              // Enter ile onay (klavye/masaüstü).
-              onSubmitted: (_) {
-                final txt = ctrl.text.trim();
-                final val = txt.isEmpty ? toplam : ParaUtils.sayiCoz(txt);
-                _dialogAcik = false;
-                Navigator.pop(ctx, val);
-              },
-              decoration: const InputDecoration(
-                hintText: 'Boş → tam tutar',
-                labelText: 'Alınan Tutar (₺)',
-                prefixIcon: Icon(Icons.payments),
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 10),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                icon: const Icon(Icons.calculate_outlined, size: 18),
-                label: const Text('Para Üstü Hesapla'),
-                onPressed: () async {
-                  final alinan = await Navigator.push<double>(
-                    ctx,
-                    MaterialPageRoute(
-                      builder: (_) =>
-                          ParaUstuEkrani(odenmesiGereken: toplam),
-                    ),
-                  );
-                  if (alinan != null) {
-                    ctrl.text = alinan.toStringAsFixed(2);
-                  }
+        child: StatefulBuilder(builder: (ctx, setD) {
+          // Enter ve "Tamam" AYNI kuralı kullanır. 🔴 DÜZELTME (market
+          // denetimi 2026-11-28): önceden eksik/0 tutar yazılırsa satış TAM
+          // tutarla kaydediliyor, kasaya yalnız girilen tutar (0 ise hiçbir
+          // hareket) yazılıyordu → kasa açığı. Nakit yetersizse pencere
+          // kapanmaz; kısmi ödeme için Karma/Cari kullanılır.
+          void onayla() {
+            final s = nakitAlintiDogrula(ctrl.text, toplam);
+            if (!s.gecerli) {
+              setD(() => hata = s.hata);
+              return;
+            }
+            _dialogAcik = false;
+            Navigator.pop(ctx, s.tutar);
+          }
+
+          return AlertDialog(
+            scrollable: true,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            title: const Text('Nakit Ödeme'),
+            content: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text('Toplam: ${ParaUtils.formatla(toplam)}',
+                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 16),
+              TextField(
+                controller: ctrl,
+                autofocus: true,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
+                onChanged: (_) {
+                  if (hata != null) setD(() => hata = null);
                 },
+                // Enter ile onay (klavye/masaüstü).
+                onSubmitted: (_) => onayla(),
+                decoration: InputDecoration(
+                  hintText: 'Boş → tam tutar',
+                  labelText: 'Alınan Tutar (₺)',
+                  errorText: hata,
+                  errorMaxLines: 3,
+                  prefixIcon: const Icon(Icons.payments),
+                  border: const OutlineInputBorder(),
+                ),
               ),
-            ),
-          ]),
-          actions: [
-            TextButton(
-              onPressed: () { _dialogAcik = false; Navigator.pop(ctx); },
-              child: const Text('İptal'),
-            ),
-            FilledButton(
-              onPressed: () {
-                final txt = ctrl.text.trim();
-                final val = txt.isEmpty ? toplam : ParaUtils.sayiCoz(txt);
-                _dialogAcik = false;
-                Navigator.pop(ctx, val);
-              },
-              child: const Text('Tamam'),
-            ),
-          ],
-        ),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.calculate_outlined, size: 18),
+                  label: const Text('Para Üstü Hesapla'),
+                  onPressed: () async {
+                    final alinan = await Navigator.push<double>(
+                      ctx,
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            ParaUstuEkrani(odenmesiGereken: toplam),
+                      ),
+                    );
+                    if (alinan != null) {
+                      ctrl.text = alinan.toStringAsFixed(2);
+                      setD(() => hata = null);
+                    }
+                  },
+                ),
+              ),
+            ]),
+            actions: [
+              TextButton(
+                onPressed: () { _dialogAcik = false; Navigator.pop(ctx); },
+                child: const Text('İptal'),
+              ),
+              FilledButton(
+                onPressed: onayla,
+                child: const Text('Tamam'),
+              ),
+            ],
+          );
+        }),
       ),
     ).whenComplete(() => dialogSonrasiBirak([ctrl]));
     return sonuc;

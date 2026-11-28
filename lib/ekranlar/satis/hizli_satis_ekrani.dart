@@ -57,6 +57,7 @@ import '../../saglayicilar/riverpod/sepet_provider.dart';
 import '../../saglayicilar/riverpod/guncellenen_fis_provider.dart';
 import '../../saglayicilar/riverpod/dashboard_provider.dart';
 import '../../cekirdek/utils/para_utils.dart';
+import '../../cekirdek/utils/nakit_alinti.dart';
 import '../../cekirdek/utils/terazi_yardimci.dart';
 import '../../servisler/terazi/terazi_servisi.dart';
 import '../../widgetlar/terazi/canli_tartim_seridi.dart';

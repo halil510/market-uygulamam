@@ -211,6 +211,10 @@ class StokSayim extends _$StokSayim {
     if (state.sayimMiktarlari.isEmpty) {
       return const SayimSonucu(basarili: false, mesaj: 'Sayım girişi yapılmadı');
     }
+    if (state.uygulamaIsleniyor) {
+      return const SayimSonucu(
+          basarili: false, mesaj: 'Sayım zaten uygulanıyor, lütfen bekleyin');
+    }
     state = state.copyWith(uygulamaIsleniyor: true);
     try {
       final kullaniciId = AuthServisi().aktifKullanici?.id ?? 0;

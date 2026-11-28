@@ -39,6 +39,14 @@ extension _IadeKaydetExt on _IadeEkraniState {
       _msg('Geçerli miktar girin', err: true);
       return;
     }
+    // 🔴 DÜZELTME (market denetimi 2026-11-28): "İskonto % (0-100)" alanı
+    // sınırlanmıyordu — 150 yazılırsa iade tutarı NEGATİF çıkıyor, kasa/cari
+    // ters yönde etkileniyordu. Excel içe aktarma zaten 0-100 dışını reddeder.
+    final girilenIsk = ParaUtils.sayiCoz(_iskontoCtrl.text) ?? 0;
+    if (girilenIsk < 0 || girilenIsk >= 100) {
+      _msg('İskonto % 0 ile 100 arasında olmalı (100 hariç)', err: true);
+      return;
+    }
     if (!await _cariSecimiTamamla() || !mounted) return;
 
     // Düzenleme modunda mevcut fişe kalem ekle

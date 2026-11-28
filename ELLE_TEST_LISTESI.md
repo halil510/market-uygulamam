@@ -122,6 +122,15 @@ Veriler deneme verisi olduğu sürece yıkıcı testler serbest.
 92. Okumada bir satır yanlış gelirse (bulanık fotoğraf) uygulama faturayı kendiliğinden bir kez daha okur; düzelirse bildirimde "Fatura toplamı ilk okumada tutmadı — ikinci kez okundu" yazar. Hâlâ şüpheli satır varsa listede o satırın altında "⚠ … uyuşmuyor / miktar … okundu" görünür.
 93. Ürün ADI bulanık fotoğrafta yanlış okunabilir (ör. "CC PET 1L" → "COCA COLA 2,5 LT"): fiyatlar doğru olsa da kaydetmeden önce adı faturayla karşılaştır.
 
+## N. Ekran taraması düzeltmeleri (2026-11-28)
+94. Hızlı Satış → ödeme → Nakit: toplam 100 ₺ iken Alınan Tutar'a 50 yaz → pencere KAPANMAZ, "Alınan tutar eksik (50,00 ₺)…" yazısı çıkar (Enter'a basınca da aynı). 0 yaz → aynı. Boş bırakıp Tamam → tam tutar. 150 yaz → para üstü 50, satış kaydolur. "Para Üstü Hesapla" ile banknot seçince yazı kaybolur.
+95. 1500 ₺'lik satışta Alınan Tutar'a "1.500" yaz → tek noktalı yazım 1,5 sayılır, eksik uyarısı çıkar (artık sessizce eksik kasa yazılmaz). "1500" veya "1500,00" kabul edilir.
+96. İade → müşteri iadesi: İskonto % alanına 100 ya da 150 yaz, Kaydet → "İskonto % 0 ile 100 arasında olmalı" uyarısı, kayıt yapılmaz. 10 yazınca normal kaydolur.
+97. Vardiya Kapat: Sayım kutusunu tamamen sil → "Kapat" düğmesi pasif olur (önceden 0 sayılıp kasanın tamamı "eksik" yazılıyordu). Bir sayı yazınca açılır. Aynı vardiyayı başka kasadan zaten kapatmışsan "Bu vardiya zaten kapatılmış" hatası çıkar, eski sayım ezilmez.
+98. Mal Alımı: bir kalemin Miktar kutusunu boşalt → Kaydet → "…: geçerli bir miktar girin" uyarısı (önceden eski miktarla kaydediyordu). Fiyat kutusunu boşaltınca da aynı. Sipariş Oluştur ekranında da aynı.
+99. Ürün Ekle/Düzenle: Satış Fiyatı'na 0 ya da yalnız "," yaz, Kaydet → "Satış fiyatı 0'dan büyük olmalı" uyarısı. DİKKAT: fiyatsız (0 ₺) kayıtlı eski bir ürünü düzenlerken de fiyat girmen gerekir.
+100. Stok Sayımı → Uygula'ya (ve Depo Transferi → Onayla'ya) hızlıca iki kez bas → işlem yalnız bir kez çalışır. Kredi Kartı Ekle → Kaydet çift basışta tek kart açar.
+
 ## H. Güvenlik (senin tarafında)
 34. Supabase service anahtarını yenile (sohbete yapıştırılmıştı).
 35. İşletme hesabı SQL adımlarının sonucunu kontrol et (giriş çalışıyor mu).

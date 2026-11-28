@@ -476,6 +476,13 @@ extension _UrunEkleAiSesExt on _UrunEkleEkraniState {
       'toptanFiyat': 'Toptan Fiyat',
       'koliIciMiktar': 'Koli İçi Miktar',
     };
+    // Satış fiyatı zorunlu: "0" ya da okunamayan ("," gibi) değer ürünü
+    // 0 ₺'ye kaydediyordu → kasada bedava satış (market denetimi 2026-11-28).
+    final satisKontrol = ParaUtils.sayiCoz(_c['satisFiyati']?.text);
+    if (satisKontrol == null || satisKontrol <= 0) {
+      BildirimServisi.uyari(context, 'Satış fiyatı 0\'dan büyük olmalı.');
+      return;
+    }
     final indirimOrani = ParaUtils.sayiCoz(_c['indirimOrani']?.text ?? '');
     if (indirimOrani != null && (indirimOrani < 0 || indirimOrani >= 100)) {
       BildirimServisi.uyari(context, 'İndirim % 0 ile 100 arasında olmalı.');

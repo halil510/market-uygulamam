@@ -309,9 +309,30 @@ class _AlimEkraniState extends ConsumerState<AlimEkrani> {
   double get _genelToplam => ParaUtils.yuvarla(_araToplam + _kdvToplam);
 
   Future<void> _alimKaydet() async {
+    if (_isleniyor) return; // çift dokunuş: ilk await'ten ÖNCE (CLAUDE.md 5.6)
     if (_kalemler.isEmpty) {
       BildirimServisi.uyari(context, 'Kalem eklenmemiş');
       return;
+    }
+    // 🔴 DÜZELTME (market denetimi 2026-11-28): miktar/fiyat kutusu
+    // boşaltılınca kalem ESKİ değeriyle (ekranda görünmeyen) kaydediliyordu
+    // (onChanged yalnız >0 değeri alıyor). Kaydetmeden önce kutudaki değer
+    // esas alınır; okunamıyorsa kayıt yapılmaz.
+    for (final k in _kalemler) {
+      final m = ParaUtils.sayiCoz(k.miktarCtrl.text);
+      if (m == null || m <= 0) {
+        BildirimServisi.uyari(
+            context, '${k.urun.urunAdi}: geçerli bir miktar girin');
+        return;
+      }
+      final f = ParaUtils.sayiCoz(k.fiyatCtrl.text);
+      if (f == null || f < 0) {
+        BildirimServisi.uyari(
+            context, '${k.urun.urunAdi}: geçerli bir alış fiyatı girin');
+        return;
+      }
+      k.miktar = m;
+      k.alisFiyat = f;
     }
     if (_odemeYontemi == 'Havale' && _secilenHesap == null) {
       BildirimServisi.uyari(context, 'Havale için önce bir banka hesabı seçin');

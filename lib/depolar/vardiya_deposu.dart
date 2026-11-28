@@ -235,7 +235,11 @@ class VardiyaDeposu {
   }) async {
     final db = await _d;
     final now = DateTime.now().toIso8601String();
-    await db.update(
+    // 🔴 DÜZELTME (market denetimi 2026-11-28): koşulsuz UPDATE, başka
+    // terminalde ya da çift dokunuşla ZATEN kapanmış vardiyanın sayım/fark
+    // değerlerini sessizce eziyordu. Yalnız açık (kapanis_tarihi boş)
+    // vardiya kapanır; değilse açık hata verilir.
+    final etkilenen = await db.update(
         'vardiyalar',
         {
           'kapanis_tarihi': now,
@@ -250,8 +254,11 @@ class VardiyaDeposu {
             'onaylanma_tarihi': now,
           },
         },
-        where: 'id = ?',
+        where: 'id = ? AND kapanis_tarihi IS NULL',
         whereArgs: [vardiyaId]);
+    if (etkilenen == 0) {
+      throw Exception('Bu vardiya zaten kapatılmış. Ekranı yenileyin.');
+    }
     final satir = await db.query('vardiyalar',
         where: 'id = ?', whereArgs: [vardiyaId], limit: 1);
     final row = Map<String, dynamic>.from(satir.first);

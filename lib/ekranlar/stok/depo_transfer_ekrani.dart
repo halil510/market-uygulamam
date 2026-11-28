@@ -101,6 +101,7 @@ class _DepoTransferEkraniState extends ConsumerState<DepoTransferEkrani> {
   }
 
   Future<void> _transferYap() async {
+    if (_islem) return; // çift dokunuş: ilk await'ten ÖNCE
     if (_seciliSayisi == 0) {
       BildirimServisi.uyari(context, 'En az bir ürün seçin');
       return;

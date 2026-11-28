@@ -149,9 +149,28 @@ class _SiparisOlusturEkraniState extends ConsumerState<SiparisOlusturEkrani> {
   double get _genelToplam => _kalemler.fold(0.0, (s, k) => s + k.toplamTutar);
 
   Future<void> _siparisKaydet() async {
+    if (_isleniyor) return; // çift dokunuş: ilk await'ten ÖNCE
     if (_kalemler.isEmpty) {
       BildirimServisi.uyari(context, 'Kalem eklenmemiş');
       return;
+    }
+    // Kutu boşaltılınca eski (görünmeyen) değerle kayıt yapılmasın
+    // (market denetimi 2026-11-28; bkz. alim_ekrani.dart).
+    for (final k in _kalemler) {
+      final m = ParaUtils.sayiCoz(k.miktarCtrl.text);
+      if (m == null || m <= 0) {
+        BildirimServisi.uyari(
+            context, '${k.urun.urunAdi}: geçerli bir miktar girin');
+        return;
+      }
+      final f = ParaUtils.sayiCoz(k.fiyatCtrl.text);
+      if (f == null || f < 0) {
+        BildirimServisi.uyari(
+            context, '${k.urun.urunAdi}: geçerli bir birim fiyat girin');
+        return;
+      }
+      k.miktar = m;
+      k.birimFiyat = f;
     }
     _isleniyor = true;
     if (mounted) setState(() {});

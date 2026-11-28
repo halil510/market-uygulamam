@@ -435,11 +435,14 @@ class _VardiyaEkraniState extends ConsumerState<VardiyaEkrani>
               style: FilledButton.styleFrom(
                   foregroundColor: Colors.white,
                   backgroundColor: TsRenk.uyari),
-              onPressed: () => Navigator.pop(ctx, {
-                'sayim':
-                    ParaUtils.sayiCoz(sayimCtrl.text) ?? 0,
-                'fark': fark,
-              }),
+              // Boş/okunamayan sayım sessizce 0 sayılıp kasanın tamamı
+              // "eksik" yazılmasın (market denetimi 2026-11-28).
+              onPressed: ParaUtils.sayiCoz(sayimCtrl.text) == null
+                  ? null
+                  : () => Navigator.pop(ctx, {
+                        'sayim': ParaUtils.sayiCoz(sayimCtrl.text) ?? 0,
+                        'fark': fark,
+                      }),
               child: const Text('Kapat'),
             ),
           ],

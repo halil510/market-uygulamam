@@ -279,6 +279,18 @@ extension ExcelServisiStokPromosyon on ExcelServisi {
         final miktar = _getCellDouble(miktarCell) ?? 1.0;
         final oran   = _getCellDouble(oranCell) ?? 0.0;
         if (kod.isEmpty || oran <= 0) continue;
+        // Market denetimi 2026-11-28: 100 ve üstü oran negatif/sıfır fiyat doğurur;
+        // doğrulama, mevcut promosyon silinmeden ÖNCE yapılır.
+        if (oran >= 100) {
+          hata++;
+          hatalar.add('Satır ${i+1}: $kod için iskonto oranı 100 veya üstü olamaz');
+          continue;
+        }
+        if (miktar <= 0) {
+          hata++;
+          hatalar.add('Satır ${i+1}: $kod için minimum miktar sıfırdan büyük olmalı');
+          continue;
+        }
 
         // Ürünü bul — alternatif barkodlar (`barkodlar`) dahil, bkz.
         // stokSayimExcelDisaAl üzerindeki aynı düzeltme notu.

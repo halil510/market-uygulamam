@@ -484,13 +484,23 @@ class ExcelServisi {
         double alisFiyat = 0;
         double alisFiyatKdvDahil = 0;
         double kdvOran = 18;
-        
+        // Market denetimi 2026-11-28: KDV sütunu var ama BU satırda hücre
+        // boşsa mevcut ürünün KDV'si sessizce %18'e çekiliyordu. Yalnız
+        // satırda GERÇEKTEN yazılı KDV değeri mevcut ürüne uygulanır.
+        var kdvBelirtildi = false;
+
         // KDV oranını oku
         if (kdvIndex != -1) {
           final kdvStr = _getCellValue(row[kdvIndex]);
           var kdvDeger = excelSayiAyristir(kdvStr);
           // Excel'de yüzde biçimli hücre 0.18 saklar → 18'e çevir.
           if (kdvDeger != null && kdvDeger > 0 && kdvDeger < 1) kdvDeger *= 100;
+          if (kdvDeger != null && (kdvDeger < 0 || kdvDeger > 100)) {
+            hatali++;
+            hataListesi.add('Satır ${i + 1} ($urunAdi): KDV oranı 0-100 arasında olmalı');
+            continue;
+          }
+          kdvBelirtildi = kdvDeger != null;
           kdvOran = kdvDeger ?? 18;
         }
         
@@ -517,6 +527,13 @@ class ExcelServisi {
         final indirimVarMi       = indirimOraniIndex != -1 || indirimliFiyatIndex != -1;
         final indirimOraniVal    = indirimOraniIndex != -1 ? _getCellDouble(row[indirimOraniIndex]) ?? 0.0 : 0.0;
         final indirimliFiyatVal  = indirimliFiyatIndex != -1 ? _getCellDouble(row[indirimliFiyatIndex]) ?? 0.0 : 0.0;
+        // İskonto oranı 100 ve üstü / negatif olursa kasada negatif ya da
+        // sıfır fiyat doğar → satır reddedilir.
+        if (indirimOraniVal < 0 || indirimOraniVal >= 100) {
+          hatali++;
+          hataListesi.add('Satır ${i + 1} ($urunAdi): İndirim oranı 0-100 arasında olmalı');
+          continue;
+        }
         final alan1Val           = alan1Index != -1 ? _getCellValue(row[alan1Index]) : '';
         final eskiFiyatVal       = eskiFiyatIndex != -1 ? _getCellDouble(row[eskiFiyatIndex]) ?? 0.0 : 0.0;
         final eskiFiyatTarihStr  = eskiFiyatTarihIndex != -1 ? _getCellValue(row[eskiFiyatTarihIndex]) : '';
@@ -556,7 +573,7 @@ class ExcelServisi {
           // fiyatı ürünün KENDİ KDV'si yerine varsayılan %18 ile
           // çevriliyordu (yanlış KDV hariç/dahil alış). Mevcut ürünün oranı
           // kullanılır.
-          if (kdvIndex == -1) {
+          if (!kdvBelirtildi) {
             final oran = mevcut.alisKdvOran > 0 ? mevcut.alisKdvOran : UrunModel.kdvOranCoz(mevcut.kdvOran);
             if (alisFiyatKdvDahilIndex != -1 && alisFiyatKdvDahil > 0) {
               alisFiyat = ParaUtils.yuvarla(ParaUtils.kdvHaricFiyat(alisFiyatKdvDahil, oran));
@@ -570,7 +587,7 @@ class ExcelServisi {
             alisFiyat: alisSutunuVar ? alisFiyat : null,
             alisFiyatKdvDahil: alisSutunuVar ? alisFiyatKdvDahil : null,
             alisKdvDahilEsas: alisKdvliVal != null && alisKdvliVal > 0,
-            yeniKdvOran: kdvIndex != -1 ? kdvOran : null,
+            yeniKdvOran: kdvBelirtildi ? kdvOran : null,
           );
           if (fiyatKarari.dusukFiyatKorundu) dusukFiyatKorunan++;
         } else {
@@ -655,14 +672,14 @@ class ExcelServisi {
             alisFiyat: fiyatKarari.alis,
             alisFiyatKdvDahil: fiyatKarari.alisKdvDahil,
             stok: stokIndex != -1 ? stok : null,
-            kdvOran: kdvIndex != -1 ? kdvOran : null,
+            kdvOran: kdvBelirtildi ? kdvOran : null,
             anaGrup: kategori.isNotEmpty ? kategori : null,
             aktif: aktifIndex != -1 ? _parseBoolean(aktifRaw, defaultValue: true) : null,
             marka: marka.isNotEmpty ? marka : null,
             alan1: alan1Val.isNotEmpty ? alan1Val : null,
             indirimOrani: indirimVarMi ? finalIndirimOrani : null,
             otomatikIndirim: indirimVarMi ? otomatikInd : null,
-            indirimliFiyatKayitli: indirimVarMi ? (indirimliFiyatVal > 0 ? indirimliFiyatVal : 0) : null,
+            indirimliFiyatKayitli: indirimVarMi ? ((indirimliFiyatVal > 0 && indirimliFiyatVal < gecerliSatis) ? indirimliFiyatVal : 0) : null,
             eskiFiyat: eskiFiyatIndex != -1 ? eskiFiyatVal : null,
             eskiFiyatTarih: eskiFiyatTarih,
             promosyonGrup: promosyonGrupVal.isNotEmpty ? promosyonGrupVal : null,
@@ -712,7 +729,7 @@ class ExcelServisi {
             paraBirimi: 'TRY',
             indirimOrani: finalIndirimOrani,
             otomatikIndirim: otomatikInd,
-            indirimliFiyatKayitli: indirimliFiyatVal > 0 ? indirimliFiyatVal : 0,
+            indirimliFiyatKayitli: (indirimliFiyatVal > 0 && indirimliFiyatVal < gecerliSatis) ? indirimliFiyatVal : 0,
             eskiFiyat: eskiFiyatVal,
             eskiFiyatTarih: eskiFiyatTarih,
             promosyonGrup: promosyonGrupVal.isNotEmpty ? promosyonGrupVal : null,

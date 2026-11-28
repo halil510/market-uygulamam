@@ -140,6 +140,7 @@ Veriler deneme verisi olduğu sürece yıkıcı testler serbest.
 106. Fatura Ekle: kalem eklemeden Kaydet → "Faturaya en az bir kalem ekleyin". Bir kalemde miktar 0 ya da iskonto 100/150 → uyarı. Kaydet'e hızlı iki kez bas → tek fatura.
 107. Rezervasyon Al → Kaydet'e hızlı iki kez bas → tek rezervasyon. Satış Detayı → İptal Et'e hızlı iki kez bas → tek iptal. Askıdaki fişi sil → "silindi" yalnız gerçekten silinince çıkar.
 108. Bir tahsilatı Cari Hareketler'den sil. Yapay zekâ asistanına "bu ay tahsilat ne kadar?" ve "son cari hareketler" diye sor → silinen tahsilat toplama/listeye GİRMEZ. "Kasada ne kadar var?" cevabı, Kasa ekranındaki güncel bakiye ile AYNI olmalı (AI Panel özetindeki kasa rakamı da).
+109. Excel ile ürün içe aktar (fiyat güncelleme dosyası): KDV sütunu olsun ama bir ürünün KDV hücresini BOŞ bırak → o ürünün KDV'si değişmez (önceden %18 oluyordu). KDV hücresine 180, İndirim Oranı'na 150 yazılan satırlar "KDV oranı 0-100 / İndirim oranı 0-100 arasında olmalı" diye hatalı listesine düşer, diğer satırlar aktarılır. Excel'den promosyon aktarırken iskonto oranı 100+ ya da minimum miktar 0 olan satır hatalı sayılır ve ürünün eski promosyonu SİLİNMEZ.
 
 ## H. Güvenlik (senin tarafında)
 34. Supabase service anahtarını yenile (sohbete yapıştırılmıştı).

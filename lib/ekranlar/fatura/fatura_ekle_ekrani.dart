@@ -341,6 +341,7 @@ class _FaturaEkleEkraniState extends ConsumerState<FaturaEkleEkrani> {
         cariUnvan:      _seciliCari!.unvan,
         cariVergiNo:    _seciliCari!.vergiNo,
         cariVergiDairesi: _seciliCari!.vergiDairesi,
+        cariMukellefDurumu: _seciliCari!.mukellefDurumu,
         cariAdres:      cariKontrol?.adresMetni,
         tarih:          _tarih,
         vadeTarihi:     _vadeTarihi,

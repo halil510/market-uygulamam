@@ -241,5 +241,8 @@ class MigrasyonYonetici {
 
     // v81'den v82'ye — cari bakiye tetikleyicisi kuruşa yuvarlar (bkz. _v81denV82ye).
     if (eskiVersiyon < 82) await _v81denV82ye(db);
+
+    // v82'den v83'e — faturalara alıcı anlık görüntüsü (bkz. _v82denV83e).
+    if (eskiVersiyon < 83) await _v82denV83e(db);
   }
 }

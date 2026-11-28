@@ -665,6 +665,20 @@ class BulutManager {
       } catch (_) {
         // best-effort — ana akışı bloklamamalı
       }
+      // v83 (2026-11-28): faturalar.alici_* sütunları bulutta HENÜZ yokken
+      // gönderilen fatura satırları PGRST204 (HTTP 400) ile 'kalici_hata'ya
+      // düşer. Kullanıcı supabase_tam_sema.sql'i çalıştırdıktan sonra bu satırlar
+      // kendiliğinden yeniden denensin diye — yalnız bu tanınan imzayla eşleşen
+      // satırlar 'beklemede'ye döner (genel "tüm hataları yeniden dene" DEĞİL).
+      try {
+        await db.rawUpdate(
+          "UPDATE ${DbSabitler.syncQueue} SET durum = 'beklemede', deneme_sayisi = 0 "
+          "WHERE durum = 'kalici_hata' AND tablo_adi = 'faturalar' "
+          "AND hata_mesaji LIKE '%alici_%'",
+        );
+      } catch (_) {
+        // best-effort — ana akışı bloklamamalı
+      }
 
       // Kalıcı kuyruktan bekleyen satırları oku — RAM'de HİÇBİR ŞEY
       // tutulmuyor, tek doğruluk kaynağı bu sorgu. Tek turda en fazla

@@ -232,6 +232,13 @@ class FaturaModel {
     if (htmlIcerik != null) 'html_icerik': htmlIcerik,
     if (xmlIcerik != null) 'xml_icerik': xmlIcerik,
     'durum': durum,
+    // Alıcı ANLIK GÖRÜNTÜSÜ (DERİN DENETİM #58): fatura kesildiği andaki bilgi
+    // faturaya yazılır; okumada canlı cariden önce bu kullanılır.
+    if (cariUnvan != null) 'alici_unvan': cariUnvan,
+    if (cariVergiNo != null) 'alici_vergi_no': cariVergiNo,
+    if (cariVergiDairesi != null) 'alici_vergi_dairesi': cariVergiDairesi,
+    if (cariAdres != null) 'alici_adres': cariAdres,
+    if (cariMukellefDurumu != null) 'alici_mukellef_durumu': cariMukellefDurumu,
   };
 }
 

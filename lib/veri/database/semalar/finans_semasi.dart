@@ -95,6 +95,8 @@ class FinansSemasi {
         updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
         last_updated DATETIME, deleted_at DATETIME,
         terminal_id INTEGER, blok_id INTEGER,
+        alici_unvan TEXT, alici_vergi_no TEXT, alici_vergi_dairesi TEXT,
+        alici_adres TEXT, alici_mukellef_durumu TEXT,
         FOREIGN KEY(cari_id) REFERENCES ${DbSabitler.cari}(id),
         FOREIGN KEY(sube_id) REFERENCES ${DbSabitler.subeler}(id)
       )

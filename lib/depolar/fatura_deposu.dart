@@ -166,9 +166,11 @@ class FaturaDeposu {
     try {
       final db = await _d;
       final rows = await db.rawQuery(
-        'SELECT f.*, c.unvan as cari_unvan, '
-        'COALESCE(NULLIF(c.vergi_no, \'\'), c.tc_kimlik) as cari_vergi_no, '
-        'c.vergi_dairesi as cari_vergi_dairesi, c.mukellef_durumu as cari_mukellef_durumu, '
+        'SELECT f.*, COALESCE(NULLIF(f.alici_unvan, \'\'), c.unvan) as cari_unvan, '
+        'COALESCE(NULLIF(f.alici_vergi_no, \'\'), NULLIF(c.vergi_no, \'\'), c.tc_kimlik) as cari_vergi_no, '
+        'COALESCE(NULLIF(f.alici_vergi_dairesi, \'\'), c.vergi_dairesi) as cari_vergi_dairesi, '
+        'COALESCE(NULLIF(f.alici_mukellef_durumu, \'\'), c.mukellef_durumu) as cari_mukellef_durumu, '
+        'NULLIF(f.alici_adres, \'\') as cari_adres, '
         'ca.adres as cari_adres_ham, ca.ilce as cari_ilce, ca.il as cari_il '
         'FROM faturalar f '
         'LEFT JOIN cari c ON f.cari_id = c.id '
@@ -193,9 +195,11 @@ class FaturaDeposu {
     try {
       final db = await _d;
       final rows = await db.rawQuery(
-        'SELECT f.*, c.unvan as cari_unvan, '
-        'COALESCE(NULLIF(c.vergi_no, \'\'), c.tc_kimlik) as cari_vergi_no, '
-        'c.vergi_dairesi as cari_vergi_dairesi, c.mukellef_durumu as cari_mukellef_durumu, '
+        'SELECT f.*, COALESCE(NULLIF(f.alici_unvan, \'\'), c.unvan) as cari_unvan, '
+        'COALESCE(NULLIF(f.alici_vergi_no, \'\'), NULLIF(c.vergi_no, \'\'), c.tc_kimlik) as cari_vergi_no, '
+        'COALESCE(NULLIF(f.alici_vergi_dairesi, \'\'), c.vergi_dairesi) as cari_vergi_dairesi, '
+        'COALESCE(NULLIF(f.alici_mukellef_durumu, \'\'), c.mukellef_durumu) as cari_mukellef_durumu, '
+        'NULLIF(f.alici_adres, \'\') as cari_adres, '
         'ca.adres as cari_adres_ham, ca.ilce as cari_ilce, ca.il as cari_il '
         'FROM faturalar f '
         'LEFT JOIN cari c ON f.cari_id = c.id '
@@ -230,9 +234,11 @@ class FaturaDeposu {
 
     final where = whereParts.join(' AND ');
     final rows = await db.rawQuery(
-      'SELECT f.*, c.unvan as cari_unvan, '
-        'COALESCE(NULLIF(c.vergi_no, \'\'), c.tc_kimlik) as cari_vergi_no, '
-        'c.vergi_dairesi as cari_vergi_dairesi, c.mukellef_durumu as cari_mukellef_durumu, '
+      'SELECT f.*, COALESCE(NULLIF(f.alici_unvan, \'\'), c.unvan) as cari_unvan, '
+        'COALESCE(NULLIF(f.alici_vergi_no, \'\'), NULLIF(c.vergi_no, \'\'), c.tc_kimlik) as cari_vergi_no, '
+        'COALESCE(NULLIF(f.alici_vergi_dairesi, \'\'), c.vergi_dairesi) as cari_vergi_dairesi, '
+        'COALESCE(NULLIF(f.alici_mukellef_durumu, \'\'), c.mukellef_durumu) as cari_mukellef_durumu, '
+        'NULLIF(f.alici_adres, \'\') as cari_adres, '
         'ca.adres as cari_adres_ham, ca.ilce as cari_ilce, ca.il as cari_il '
         'FROM faturalar f '
       'LEFT JOIN cari c ON f.cari_id = c.id '

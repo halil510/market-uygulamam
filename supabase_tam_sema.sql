@@ -48,6 +48,12 @@
 
 -- ═══════════════════════════════════════════════════════════════════════
 -- MARKETPLUS — SUPABASE ŞEMASI  (KENDİ KENDİNİ ONARAN SÜRÜM)
+-- 2026-11-28 GÜNCELLEMESİ — yerel DB v83: faturalar.alici_unvan / alici_vergi_no /
+-- alici_vergi_dairesi / alici_adres / alici_mukellef_durumu (fatura kesildiği andaki
+-- alıcı anlık görüntüsü, DERİN DENETİM #58). Yalnız 5 sütun eklenir (bölüm 1 + 2),
+-- yeni tablo YOK. ⚠️ Uygulamanın v83 sürümünü telefonlara/kasalara kurmadan ÖNCE bu
+-- dosyayı (ya da yalnız bu 5 ALTER satırını) Supabase SQL Editor'de çalıştırın; aksi
+-- halde faturalar tablosunun toplu gönderimi bulutta olmayan sütun yüzünden reddedilir.
 -- 2026-10-07 GÜNCELLEMESİ — yerel DB v81: tedarikci_iadeler + tedarikci_iade_kalem (tedarikçiye mal iadesi) eklendi → 70 senkron tablosu.
 -- 68 senkron tablosu  ·  29.07.2026, son güncelleme 2026-09-21 (banka_hareketler/kredi_karti_hareket referans_id/referans_turu — cari hareket iptali artık bu tarafları da tersine çevirebiliyor)
 --
@@ -480,7 +486,12 @@ CREATE TABLE IF NOT EXISTS faturalar (
   created_at TEXT,
   updated_at TEXT,
   last_updated TIMESTAMPTZ,
-  deleted_at TIMESTAMPTZ
+  deleted_at TIMESTAMPTZ,
+  alici_unvan TEXT,
+  alici_vergi_no TEXT,
+  alici_vergi_dairesi TEXT,
+  alici_adres TEXT,
+  alici_mukellef_durumu TEXT
   -- [DÜZELTME — 2026-09-13] 'efatura_uuid'/'efatura_durum'/'efatura_tipi'
   -- kaldırıldı: yerel 'faturalar' tablosunda bu isimlerle sütun hiç yok
   -- (gerçek sütunlar yukarıdaki 'e_fatura_uuid'/'e_fatura_durum' —
@@ -1735,6 +1746,11 @@ ALTER TABLE faturalar ADD COLUMN IF NOT EXISTS created_at TEXT;
 ALTER TABLE faturalar ADD COLUMN IF NOT EXISTS updated_at TEXT;
 ALTER TABLE faturalar ADD COLUMN IF NOT EXISTS last_updated TIMESTAMPTZ;
 ALTER TABLE faturalar ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
+ALTER TABLE faturalar ADD COLUMN IF NOT EXISTS alici_unvan TEXT;
+ALTER TABLE faturalar ADD COLUMN IF NOT EXISTS alici_vergi_no TEXT;
+ALTER TABLE faturalar ADD COLUMN IF NOT EXISTS alici_vergi_dairesi TEXT;
+ALTER TABLE faturalar ADD COLUMN IF NOT EXISTS alici_adres TEXT;
+ALTER TABLE faturalar ADD COLUMN IF NOT EXISTS alici_mukellef_durumu TEXT;
 ALTER TABLE fiyat_gecmis ADD COLUMN IF NOT EXISTS urun_id BIGINT;
 ALTER TABLE fiyat_gecmis ADD COLUMN IF NOT EXISTS eski_alis DOUBLE PRECISION;
 ALTER TABLE fiyat_gecmis ADD COLUMN IF NOT EXISTS yeni_alis DOUBLE PRECISION;

@@ -577,6 +577,24 @@ Future<void> _v80denV81e(Database db) async {
 // Sıfırdan kurulumla AYNI tanım (semalar/diger_semasi.dart). Yalnız yerel
 // SQLite tetikleyicisi — bulut şemasını etkilemez. Mevcut bakiyeler burada
 // toplu DÜZELTİLMEZ; Veri Sağlığı Merkezi mutabakatı kullanıcı onayıyla yapar.
+// v82'den v83'e — faturalara ALICI ANLIK GÖRÜNTÜSÜ (DERİN DENETİM #58, 2026-11-28).
+// Fatura kesildiği andaki alıcı ünvanı / VKN-TCKN / vergi dairesi / adres /
+// mükellefiyet durumu faturaya yazılır; önceden her okumada canlı cari
+// kaydından JOIN ediliyordu → cari adı/adresi sonradan değişince GİB'e
+// gönderilmiş eski fatura yeni bilgilerle yeniden basılıyordu. Eski faturalar
+// boş kalır (okumada canlı cariye düşülür, davranış değişmez). Sıfırdan
+// kurulumla AYNI (semalar/finans_semasi.dart). Bulut karşılığı:
+// supabase_tam_sema.sql (faturalar ALTER satırları) — uygulama güncellenmeden
+// ÖNCE bulutta çalıştırılmalı.
+Future<void> _v82denV83e(Database db) async {
+  for (final s in const [
+    'alici_unvan', 'alici_vergi_no', 'alici_vergi_dairesi',
+    'alici_adres', 'alici_mukellef_durumu',
+  ]) {
+    await _calistir(db, 'ALTER TABLE faturalar ADD COLUMN $s TEXT');
+  }
+}
+
 Future<void> _v81denV82ye(Database db) async {
   await _calistir(db, 'DROP TRIGGER IF EXISTS trg_cari_hareket_bakiye');
   await _calistir(db, """CREATE TRIGGER trg_cari_hareket_bakiye

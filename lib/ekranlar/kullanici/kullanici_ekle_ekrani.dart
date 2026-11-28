@@ -318,9 +318,13 @@ class _KullaniciEkleEkraniState extends ConsumerState<KullaniciEkleEkrani>
                     ),
                     contentPadding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
                   ),
-                  validator: widget.duzenlenecek == null
-                      ? (v) => (v == null || v.length < 4) ? 'En az 4 karakter' : null
-                      : null,
+                  // Kayıtta şifre kırpılarak hashlendiği için doğrulama da kırpılmış
+                  // değer üzerinden; düzenlemede boş = değiştirme (market denetimi 2026-11-28).
+                  validator: (v) {
+                    final s = (v ?? '').trim();
+                    if (widget.duzenlenecek != null && s.isEmpty) return null;
+                    return s.length < 4 ? 'En az 4 karakter' : null;
+                  },
                 ),
                 const SizedBox(height: TsBosluk.md),
                 _alan(_emailCtrl, 'E-posta', Icons.email),

@@ -302,15 +302,6 @@ class _HizliSatisEkraniState extends ConsumerState<HizliSatisEkrani>
                         );
                         if (onay != true) return;
                       }
-                      final prefs2 = await SharedPreferences.getInstance();
-                      final json2  = prefs2.getString('askidaki_satislar');
-                      if (json2 != null) {
-                        final list2 = List<Map<String, dynamic>>.from(
-                            jsonDecode(json2));
-                        list2.removeWhere((x) => x['id'] == secilen.id);
-                        await prefs2.setString(
-                            'askidaki_satislar', jsonEncode(list2));
-                      }
                       ref.read(sepetProvider.notifier).temizle();
                       // Askıya alınırken saklanan müşteri de geri gelsin
                       // (önceden kayboluyordu: bayi sepeti perakendeye
@@ -324,6 +315,12 @@ class _HizliSatisEkraniState extends ConsumerState<HizliSatisEkrani>
                           ref.read(sepetProvider.notifier).musteriSec(cari);
                         }
                       }
+                      // Market denetimi 2026-11-28: fiş önceden ürünler sepete
+                      // eklenmeden SİLİNİYORDU — ürün bulunamazsa ya da hata
+                      // olursa kalem sessizce kayboluyordu. Artık fiş yalnız
+                      // tüm ürünler yüklendikten sonra askıdan düşer; bulunamayan
+                      // ürünler uyarıyla bildirilir.
+                      final bulunamayanlar = <String>[];
                       for (final k in (secilen.kalemler as List)) {
                         final urun = await _urunDepo.idileGetir(k['urunId'] as int);
                         if (urun != null) {
@@ -332,9 +329,24 @@ class _HizliSatisEkraniState extends ConsumerState<HizliSatisEkrani>
                               urun,
                               miktar: (k['miktar'] as num).toDouble(),
                               fiyatOverride: fiyat.toDouble());
+                        } else {
+                          bulunamayanlar.add('${k['urunAdi'] ?? 'Ürün #${k['urunId']}'}');
                         }
                       }
+                      final prefs2 = await SharedPreferences.getInstance();
+                      final json2  = prefs2.getString('askidaki_satislar');
+                      if (json2 != null) {
+                        final list2 = List<Map<String, dynamic>>.from(
+                            jsonDecode(json2));
+                        list2.removeWhere((x) => x['id'] == secilen.id);
+                        await prefs2.setString(
+                            'askidaki_satislar', jsonEncode(list2));
+                      }
                       if (!mounted) return;
+                      if (bulunamayanlar.isNotEmpty && context.mounted) {
+                        BildirimServisi.uyari(context,
+                            'Bulunamayan ürünler sepete EKLENMEDİ: ${bulunamayanlar.join(', ')}');
+                      }
                       setState(() {
                         _bekleyenSayiFuture = BekleyenFislerEkrani.bekleyenSayi();
                       });

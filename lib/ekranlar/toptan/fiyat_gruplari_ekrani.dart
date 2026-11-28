@@ -84,13 +84,20 @@ class _FiyatGruplariEkraniState extends State<FiyatGruplariEkrani> {
     ).whenComplete(() => dialogSonrasiBirak([adCtrl, aciklamaCtrl, iskontoCtrl]));
     if (kaydedildi != true) return;
     if (adCtrl.text.trim().isEmpty) return;
+    final iskontoOran = ParaUtils.sayiCoz(iskontoCtrl.text) ?? 0;
+    if (iskontoOran < 0 || iskontoOran >= 100) {
+      if (mounted) {
+        BildirimServisi.uyari(context, 'İskonto oranı 0 ile 100 arasında olmalı');
+      }
+      return;
+    }
 
     final grup = FiyatGrubuModel(
       id: mevcut?.id,
       globalId: mevcut?.globalId,
       ad: adCtrl.text.trim(),
       aciklama: aciklamaCtrl.text.trim().isEmpty ? null : aciklamaCtrl.text.trim(),
-      varsayilanIskontoOrani: ParaUtils.sayiCoz(iskontoCtrl.text) ?? 0,
+      varsayilanIskontoOrani: iskontoOran,
     );
     if (mevcut == null) {
       await _depo.grupEkle(grup);

@@ -270,7 +270,7 @@ class _CariEkleEkraniState extends ConsumerState<CariEkleEkrani> {
                 ]),
             ),
             const SizedBox(height: 16),
-            _alan(_unvanCtrl, 'Ünvan / Ad Soyad *', validator: (v) => v!.isEmpty ? 'Zorunlu alan' : null),
+            _alan(_unvanCtrl, 'Ünvan / Ad Soyad *', validator: (v) => (v == null || v.trim().isEmpty) ? 'Zorunlu alan' : null),
             _alan(_kodCtrl, 'Cari Kodu'),
             _alan(_telefonCtrl, 'Telefon', klavye: TextInputType.phone),
             _alan(_emailCtrl, 'E-posta', klavye: TextInputType.emailAddress),
@@ -323,8 +323,24 @@ class _CariEkleEkraniState extends ConsumerState<CariEkleEkrani> {
             ]),
             _alan(_postaKoduCtrl, 'Posta Kodu', klavye: TextInputType.number),
             const Divider(height: 24),
-            _alan(_limitCtrl, 'Kredi Limiti', klavye: const TextInputType.numberWithOptions(decimal: true)),
-            _alan(_vadeCtrl, 'Vade (gün)', klavye: TextInputType.number),
+            _alan(_limitCtrl, 'Kredi Limiti',
+                klavye: const TextInputType.numberWithOptions(decimal: true),
+                validator: (v) {
+                  final d = ParaUtils.sayiCoz(v);
+                  if ((v ?? '').trim().isNotEmpty && (d == null || d < 0)) {
+                    return 'Geçerli bir tutar girin (negatif olamaz)';
+                  }
+                  return null;
+                }),
+            _alan(_vadeCtrl, 'Vade (gün)',
+                klavye: TextInputType.number,
+                validator: (v) {
+                  final d = ParaUtils.tamSayiCoz(v);
+                  if ((v ?? '').trim().isNotEmpty && (d == null || d < 0)) {
+                    return 'Geçerli gün sayısı girin';
+                  }
+                  return null;
+                }),
             const SizedBox(height: 12),
             // Kullanıcı isteği: "toptan satış — Ülker gibi firmaların
             // kullandığı profesyonel sistem." Bu carinin Perakende mi

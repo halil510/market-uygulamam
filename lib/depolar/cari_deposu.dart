@@ -269,7 +269,7 @@ class CariDeposu {
     }
   }
 
-  Future<List<CariModel>> tumunuGetir({String? tip, int limit = 500}) async {
+  Future<List<CariModel>> tumunuGetir({String? tip, int limit = 5000}) async {
     try {
       final db = await _d;
       // 🔴 DÜZELTME: 'cari_tipi = ?' TAM eşleşme kullanıyordu — bu

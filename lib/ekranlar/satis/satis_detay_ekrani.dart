@@ -73,6 +73,7 @@ class _SatisDetayIcerikState extends ConsumerState<_SatisDetayIcerik> {
   }
 
   Future<void> _iptal() async {
+    if (_islemYapiliyor) return; // çift dokunuş
     final ctrl = TextEditingController();
     final onay = await showDialog<String>(context: context,
       builder: (ctx) {

@@ -266,6 +266,12 @@ extension _IadeOturumExt on _IadeEkraniState {
       final yeniFiyat =
           ParaUtils.sayiCoz(yeniFiyatStr) ?? (iade['birim_fiyat'] as double);
       final yeniIsk = ParaUtils.sayiCoz(yeniIskStr) ?? 0.0;
+      // Market denetimi 2026-11-28: 0/negatif miktar-fiyat ve 0-100 dışı
+      // iskonto iade tutarını negatif/sıfır yapıp kasayı ters etkiliyordu.
+      if (yeniMiktar <= 0 || yeniFiyat < 0 || yeniIsk < 0 || yeniIsk >= 100) {
+        _msg('Miktar sıfırdan büyük, iskonto 0-100 arasında olmalı', err: true);
+        return;
+      }
       final yeniToplam =
           ParaUtils.yuvarla(yeniMiktar * yeniFiyat * (1 - yeniIsk / 100)); // #79
       final eskiMiktar = iade['miktar'] as double;

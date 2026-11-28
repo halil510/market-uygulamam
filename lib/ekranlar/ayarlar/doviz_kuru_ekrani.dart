@@ -289,7 +289,7 @@ class _KurKartiState extends State<_KurKarti> {
   }
 
   Future<void> _kaydet() async {
-    if (!mounted) return;
+    if (!mounted || _kaydediliyor) return;
     final alis = ParaUtils.sayiCoz(_alisCtrl.text);
     final satis = ParaUtils.sayiCoz(_satisCtrl.text);
     if (satis == null || satis <= 0) {

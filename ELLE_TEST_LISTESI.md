@@ -131,6 +131,15 @@ Veriler deneme verisi olduğu sürece yıkıcı testler serbest.
 99. Ürün Ekle/Düzenle: Satış Fiyatı'na 0 ya da yalnız "," yaz, Kaydet → "Satış fiyatı 0'dan büyük olmalı" uyarısı. DİKKAT: fiyatsız (0 ₺) kayıtlı eski bir ürünü düzenlerken de fiyat girmen gerekir.
 100. Stok Sayımı → Uygula'ya (ve Depo Transferi → Onayla'ya) hızlıca iki kez bas → işlem yalnız bir kez çalışır. Kredi Kartı Ekle → Kaydet çift basışta tek kart açar.
 
+## O. Cari / satış / fatura taraması (2026-11-28, 2. tur)
+101. Hızlı Satış'ta sepeti askıya al, sonra o fişteki bir ürünü Ürünler'den sil, askıdan fişi yükle → sepet kalan ürünlerle dolar, "Bulunamayan ürünler sepete EKLENMEDİ: …" uyarısı çıkar. Fiş ancak yükleme bitince askıdan düşer.
+102. İade → bir iade satırını düzenle: İskonto 150 yaz → "iskonto 0-100 arasında olmalı" uyarısı, kayıt değişmez. Miktar 0 yaz → aynı.
+103. Toptan → Fiyat Grupları → grup ekle/düzenle: Varsayılan İskonto 100 ya da 150 → "0 ile 100 arasında olmalı" uyarısı.
+104. Cari Ekle: Ünvan'a yalnız boşluk yaz → "Zorunlu alan". Kredi Limiti'ne -500 yaz → "negatif olamaz". Vade'ye -5 → hata.
+105. Kullanıcı Ekle: şifreye 4 boşluk yaz → "En az 4 karakter". Kullanıcıyı düzenlerken şifre kutusu boşsa şifre DEĞİŞMEZ; 1-3 karakter yazarsan uyarı çıkar.
+106. Fatura Ekle: kalem eklemeden Kaydet → "Faturaya en az bir kalem ekleyin". Bir kalemde miktar 0 ya da iskonto 100/150 → uyarı. Kaydet'e hızlı iki kez bas → tek fatura.
+107. Rezervasyon Al → Kaydet'e hızlı iki kez bas → tek rezervasyon. Satış Detayı → İptal Et'e hızlı iki kez bas → tek iptal. Askıdaki fişi sil → "silindi" yalnız gerçekten silinince çıkar.
+
 ## H. Güvenlik (senin tarafında)
 34. Supabase service anahtarını yenile (sohbete yapıştırılmıştı).
 35. İşletme hesabı SQL adımlarının sonucunu kontrol et (giriş çalışıyor mu).

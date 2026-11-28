@@ -268,6 +268,7 @@ class _FaturaEkleEkraniState extends ConsumerState<FaturaEkleEkrani> {
   }
 
   Future<void> _kaydet() async {
+    if (_yukleniyor) return; // çift dokunuş → çift fatura
     if (!(_formKey.currentState?.validate() ?? false)) {
       // Hatalı alan (ör. en üstteki Cari) ekran dışında kalabiliyor —
       // kullanıcı butona basınca hiçbir şey olmamış sanıyordu.
@@ -281,6 +282,19 @@ class _FaturaEkleEkraniState extends ConsumerState<FaturaEkleEkrani> {
     }
     if (_kalemler.any((k) => k.adCtrl.text.trim().isEmpty)) {
       BildirimServisi.uyari(context, 'Tüm kalemlerde ürün adı olmalı');
+      return;
+    }
+    // Market denetimi 2026-11-28: kalemsiz / miktarı 0 olan fatura kaydedilebiliyordu.
+    if (_kalemler.isEmpty) {
+      BildirimServisi.uyari(context, 'Faturaya en az bir kalem ekleyin');
+      return;
+    }
+    if (_kalemler.any((k) => k.iskontoOran < 0 || k.iskontoOran >= 100)) {
+      BildirimServisi.uyari(context, 'Kalem iskontosu 0 ile 100 arasında olmalı');
+      return;
+    }
+    if (_kalemler.any((k) => k.miktar <= 0)) {
+      BildirimServisi.uyari(context, 'Tüm kalemlerde miktar sıfırdan büyük olmalı');
       return;
     }
 

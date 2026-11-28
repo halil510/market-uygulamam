@@ -12,6 +12,7 @@ import '../../modeller/cari_model.dart';
 import '../../modeller/sepet_model.dart';
 import '../../cekirdek/utils/para_utils.dart';
 import '../../servisler/bildirim_servisi.dart';
+import '../../servisler/log_servisi.dart';
 import '../../widgetlar/ortak/onay_dialog.dart';
 
 // Askıya alınan satış yapısı
@@ -106,8 +107,10 @@ class _BekleyenFislerEkraniState extends ConsumerState<BekleyenFislerEkrani> {
     try {  
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('askidaki_satislar', jsonEncode(_fisler.map((f) => f.toJson()).toList()));
-        } catch (e) {
-      if (kDebugMode) if (mounted) debugPrint('Hata: $e');
+    } catch (e, st) {
+      // Sessiz yutma yok (CLAUDE.md 5.7): çağıran hatayı kullanıcıya gösterir.
+      LogServisi().hata('BekleyenFisler.kaydet', hata: e, yigin: st);
+      rethrow;
     }
   }
 
@@ -122,8 +125,10 @@ class _BekleyenFislerEkraniState extends ConsumerState<BekleyenFislerEkrani> {
       setState(() => _fisler.removeWhere((f) => f.id == id));
       await _kaydet();
       if (mounted) BildirimServisi.uyari(context, 'Askıdaki fiş silindi');
-        } catch (e) {
-      if (kDebugMode) if (mounted) debugPrint('Hata: $e');
+    } catch (e) {
+      // Kayıt başarısızsa fiş geri gelir: listeyi diskten yeniden yükle.
+      if (mounted) BildirimServisi.hata(context, 'Askıdaki fiş silinemedi: $e');
+      await _yukle();
     }
   }
 

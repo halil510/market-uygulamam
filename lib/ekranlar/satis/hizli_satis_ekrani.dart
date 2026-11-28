@@ -321,17 +321,28 @@ class _HizliSatisEkraniState extends ConsumerState<HizliSatisEkrani>
                       // tüm ürünler yüklendikten sonra askıdan düşer; bulunamayan
                       // ürünler uyarıyla bildirilir.
                       final bulunamayanlar = <String>[];
-                      for (final k in (secilen.kalemler as List)) {
-                        final urun = await _urunDepo.idileGetir(k['urunId'] as int);
-                        if (urun != null) {
-                          final fiyat = (k['birimFiyat'] ?? k['fiyat'] ?? urun.satisFiyati) as num;
-                          ref.read(sepetProvider.notifier).ekle(
-                              urun,
-                              miktar: (k['miktar'] as num).toDouble(),
-                              fiyatOverride: fiyat.toDouble());
-                        } else {
-                          bulunamayanlar.add('${k['urunAdi'] ?? 'Ürün #${k['urunId']}'}');
+                      try {
+                        for (final k in (secilen.kalemler as List)) {
+                          final urun = await _urunDepo.idileGetir(k['urunId'] as int);
+                          if (urun != null) {
+                            final fiyat = (k['birimFiyat'] ?? k['fiyat'] ?? urun.satisFiyati) as num;
+                            ref.read(sepetProvider.notifier).ekle(
+                                urun,
+                                miktar: (k['miktar'] as num).toDouble(),
+                                fiyatOverride: fiyat.toDouble());
+                          } else {
+                            bulunamayanlar.add('${k['urunAdi'] ?? 'Ürün #${k['urunId']}'}');
+                          }
                         }
+                      } catch (e) {
+                        // Yarım yüklenen sepet satılırsa fiş askıda kaldığı için
+                        // aynı ürünler iki kez satılırdı: sepeti boşalt, fiş askıda kalsın.
+                        ref.read(sepetProvider.notifier).temizle();
+                        if (context.mounted) {
+                          BildirimServisi.hata(context,
+                              'Askıdaki fiş yüklenemedi, askıda duruyor: $e');
+                        }
+                        return;
                       }
                       final prefs2 = await SharedPreferences.getInstance();
                       final json2  = prefs2.getString('askidaki_satislar');

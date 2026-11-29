@@ -233,6 +233,14 @@ extension VeritabaniSupabase on Veritabani {
       // Aynı çekimde gelen iki kayıt da birbiriyle karşılaştırılır: yoksa
       // yeni cihazdaki ilk tam çekimde REPLACE, aynı barkodlu ilk ürünü
       // sessizce siliyordu.
+      // Aynı çekimde gelen sürümler: çakışan yerel kaydın BU çekimden sonraki
+      // hali (silindi mi, kod/barkod ne olacak) buradan okunur.
+      final cekimSurumleri = <String, Map<String, dynamic>>{
+        for (final k in kayitlar)
+          if (k['global_id'] != null) k['global_id'].toString(): k,
+      };
+      bool silinmisMi(Map<dynamic, dynamic> m) =>
+          m['is_deleted'] == 1 || m['is_deleted'] == true;
       final buCekimdeBarkod = <String, Map<String, dynamic>>{};
       final zaman = DateTime.now().toIso8601String();
       for (final kayit in kayitlar) {
@@ -245,6 +253,18 @@ extension VeritabaniSupabase on Veritabani {
             whereArgs: [barkod, gelenGid],
             limit: 1);
         final digerYerel = yerel.isNotEmpty;
+        // Yerel "diğer" ürün bu çekimde silinecek ya da barkodu değişecekse
+        // (aynı çekimdeki sürümü) birleştirilecek bir çift yoktur.
+        if (digerYerel) {
+          final cekim = cekimSurumleri[yerel.first['global_id']?.toString()];
+          if (cekim != null &&
+              (silinmisMi(cekim) ||
+                  (cekim['barkod']?.toString().trim().toLowerCase() ?? '') !=
+                      barkod.toLowerCase())) {
+            buCekimdeBarkod.putIfAbsent(barkod.toLowerCase(), () => kayit);
+            continue;
+          }
+        }
         final diger = digerYerel
             ? Map<String, dynamic>.from(yerel.first)
             : buCekimdeBarkod[barkod.toLowerCase()];
@@ -274,10 +294,38 @@ extension VeritabaniSupabase on Veritabani {
         for (final alan in ['kod', 'barkod']) {
           final gelenDeger = kayit[alan];
           if (gelenDeger == null) continue;
-          final cakisan = await database.query('urunler',
-              columns: ['global_id'],
+          var cakisan = await database.query('urunler',
+              columns: ['global_id', 'is_deleted', alan],
               where: '$alan = ? AND global_id != ?',
               whereArgs: [gelenDeger, gelenGlobalId]);
+          // 🔴 Mentos Stick Naneli hatası: yerel SİLİNMİŞ (mezarlık) kayıt —
+          // ya da bu çekimde silinecek/değeri değişecek kayıt — canlı gelen
+          // ürünün kod/barkodunu silmemeli. Gerçek çakışma yalnız, çekimden
+          // sonra da CANLI kalıp aynı değeri tutan kayıtlardır; diğerlerinin
+          // alanı serbest bırakılır (gelen ürün silinmişse eski davranış).
+          if (cakisan.isNotEmpty && !silinmisMi(kayit)) {
+            final gercek = <Map<String, Object?>>[];
+            for (final c in cakisan) {
+              final cGid = c['global_id']?.toString();
+              final cekim = cGid == null ? null : cekimSurumleri[cGid];
+              final sonSilinmis = cekim != null
+                  ? silinmisMi(cekim)
+                  : c['is_deleted'] == 1;
+              final sonDeger = (cekim != null ? cekim[alan] : c[alan])
+                  ?.toString().trim().toLowerCase();
+              if (!sonSilinmis &&
+                  sonDeger == gelenDeger.toString().trim().toLowerCase()) {
+                gercek.add(c);
+              } else {
+                await database.update('urunler', {alan: null},
+                    where: 'global_id = ?', whereArgs: [cGid]);
+                LogServisi().bilgi('Senkronizasyon: urunler.$alan '
+                    '($gelenDeger) silinmiş/değişen yerel kayıttan ($cGid) '
+                    'serbest bırakıldı, canlı ürün ($gelenGlobalId) korundu.');
+              }
+            }
+            cakisan = gercek;
+          }
           if (cakisan.isNotEmpty) {
             kayit[alan] = null; // çakışan alanı temizle, ürünü kaybetme
             LogServisi().bilgi(

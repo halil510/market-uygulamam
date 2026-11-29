@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart' show DatabaseExecutor;
 import '../veri/database/veritabani.dart';
 import 'bulut/supabase_ayarlari.dart';
+import 'bulut/bulut_gid_denetimi.dart';
 import '../cekirdek/sabitler/db_sabitleri.dart';
 import 'senkron_sonrasi_mutabakat.dart';
 
@@ -1671,9 +1672,72 @@ class SupabaseSyncServisi {
       await SenkronSonrasiMutabakat.calistir(log: log);
     }
 
+    // Kayıp-satır güvenlik ağı: tam ve hatasız çekimden sonra bulutta olup
+    // yerelde hiç olmayan kimlikleri bulur (imleçten bağımsız). Çekimi asla
+    // düşürmez — hata yalnız loglanır.
+    if (sonuc.hatalar.isEmpty && sadeceTablolar == null) {
+      try {
+        final sifirlanan = await BulutGidDenetimi.calistir(
+          bulutGidleri: (t) => _bulutCanliGidleri(ayar, t),
+          yerelGidleri: _yerelTumGidleri,
+          imleciSifirla: _cekimImleciniSifirla,
+          log: log,
+        );
+        if (sifirlanan.isNotEmpty) {
+          log?.call('🔧 Gid denetimi ${sifirlanan.length} tablonun imlecini '
+              'sıfırladı — sonraki çekim eksik satırları indirecek');
+        }
+      } catch (e) {
+        log?.call('⚠️ gid denetimi atlandı: $e');
+      }
+    }
+
     log?.call('────────────────────────');
     log?.call('📊 ${sonuc.ozet}');
     return sonuc;
+  }
+
+  /// Gid denetimi: tablonun bulutta CANLI global_id'leri (sayfalı).
+  static Future<Set<String>> _bulutCanliGidleri(_Ayar ayar, String tablo) async {
+    final gidler = <String>{};
+    final silKolon = _softDeleteKolonu[tablo];
+    final filtre = silKolon == 'is_deleted' ? '&is_deleted=eq.false' : '';
+    var offset = 0;
+    for (var tur = 0; tur < 400; tur++) {
+      final res = await http
+          .get(
+              Uri.parse('${ayar.rest}/$tablo?select=global_id&order=id.asc'
+                  '&limit=1000&offset=$offset$filtre'),
+              headers: _getH(ayar.key))
+          .timeout(const Duration(seconds: 30));
+      if (res.statusCode != 200) {
+        throw Exception('$tablo gid listesi alınamadı (HTTP ${res.statusCode})');
+      }
+      final sayfa = (jsonDecode(res.body) as List).cast<Map<String, dynamic>>();
+      for (final r in sayfa) {
+        final g = r['global_id']?.toString();
+        if (g != null && g.isNotEmpty) gidler.add(g);
+      }
+      if (sayfa.length < 1000) return gidler;
+      offset += 1000;
+    }
+    throw Exception('$tablo gid listesi güvenlik sınırını aştı');
+  }
+
+  /// Gid denetimi: tablonun yerelde TÜM global_id'leri (silinmişler dahil).
+  static Future<Set<String>> _yerelTumGidleri(String tablo) async {
+    final d = await Veritabani().db;
+    final satirlar = await d.rawQuery(
+        'SELECT global_id FROM $tablo WHERE global_id IS NOT NULL');
+    return {for (final r in satirlar) r['global_id'].toString()};
+  }
+
+  /// Gid denetimi: tablonun çekim imlecini siler (sonraki çekim baştan iner).
+  static Future<void> _cekimImleciniSifirla(String tablo) async {
+    final p = await SharedPreferences.getInstance();
+    await p.remove(_filigranAnahtari(tablo, 'al'));
+    await p.remove(_filigranAnahtari(tablo, 'al_sz'));
+    await p.remove('mp_sync_$tablo');
   }
 
   /// Yerelde kalem toplamı başlık tutarıyla UYUŞMAYAN (son 30 gün, iptal

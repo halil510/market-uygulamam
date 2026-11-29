@@ -1538,7 +1538,22 @@ class SupabaseSyncServisi {
                   final deger = kolon == 'aktif'
                       ? 0
                       : (kolon == 'deleted_at' ? (m['deleted_at'] ?? DateTime.now().toIso8601String()) : 1);
-                  await localDb.update(tablo, {kolon: deger},
+                  final silAlanlari = <String, Object?>{kolon: deger};
+                  // 🔴 Mentos Stick Naneli hatası: ürün birleştirme/silme
+                  // buluttaki mezarlığın kod/barkodunu BOŞALTIR; yerelde ise
+                  // yalnız is_deleted yazıldığı için eski kod/barkod mezarlıkta
+                  // kalıyor, aynı barkodlu yeni ürün geldiğinde "çakışma"
+                  // sayılıp ürünün kod+barkodu siliniyordu. Yalnız bulutun
+                  // BOŞALTTIĞI alanlar uygulanır (dolu değer yazılmaz →
+                  // UNIQUE çakışması riski yok, last_updated'e dokunulmaz).
+                  if (tablo == 'urunler') {
+                    for (final alan in const ['kod', 'barkod']) {
+                      if (m.containsKey(alan) && m[alan] == null) {
+                        silAlanlari[alan] = null;
+                      }
+                    }
+                  }
+                  await localDb.update(tablo, silAlanlari,
                       where: 'global_id = ?', whereArgs: [gid]);
                   sonuc.silinen[tablo] = (sonuc.silinen[tablo] ?? 0) + 1;
                 } else {

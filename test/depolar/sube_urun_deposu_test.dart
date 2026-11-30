@@ -138,4 +138,57 @@ void main() {
       expect((giris['sonraki_stok'] as num).toDouble(), 12.0);
     });
   });
+
+  group('global_id eksik sube_urun satırı (kimliksiz satır buluta gitmiyordu)', () {
+    Future<String?> gidOku(int urunId, int subeId) async {
+      final r = await db.query('sube_urun',
+          where: 'urun_id = ? AND sube_id = ?', whereArgs: [urunId, subeId]);
+      return r.first['global_id'] as String?;
+    }
+
+    Future<void> gidsizSatir(int urunId, int subeId, double stok) => db.insert('sube_urun', {
+          'urun_id': urunId, 'sube_id': subeId, 'stok': stok,
+          'son_guncelleme': DateTime.now().toIso8601String(),
+        });
+
+    test('stokDus: global_id boş satır güncellenirken global_id üretilir', () async {
+      final urunId = await TestVeritabani.ornekUrunEkle(db);
+      final sube = await _subeEkle(db, 'Şube A');
+      await gidsizSatir(urunId, sube, 10);
+      expect(await gidOku(urunId, sube), isNull);
+
+      await SubeUrunDeposu().stokDus(urunId, sube, 3);
+
+      final gid = await gidOku(urunId, sube);
+      expect(gid, isNotNull);
+      expect(gid, isNotEmpty);
+    });
+
+    test('stokGir ve stokAyarla: global_id boş satır onarılır, dolu olan DEĞİŞMEZ', () async {
+      final urunId = await TestVeritabani.ornekUrunEkle(db);
+      final sube = await _subeEkle(db, 'Şube A');
+      await gidsizSatir(urunId, sube, 1);
+      await SubeUrunDeposu().stokGir(urunId, sube, 2);
+      final ilk = await gidOku(urunId, sube);
+      expect(ilk, isNotEmpty);
+
+      await SubeUrunDeposu().stokAyarla(urunId, sube, 9);
+      await SubeUrunDeposu().stokDus(urunId, sube, 1);
+      expect(await gidOku(urunId, sube), ilk, reason: 'dolu global_id korunmalı');
+    });
+
+    test('transferEt: kaynak ve hedef satırın global_id yoksa transfer sonrası dolu', () async {
+      final urunId = await TestVeritabani.ornekUrunEkle(db);
+      final a = await _subeEkle(db, 'Şube A');
+      final b = await _subeEkle(db, 'Şube B');
+      await gidsizSatir(urunId, a, 20);
+      await gidsizSatir(urunId, b, 5);
+
+      await SubeUrunDeposu()
+          .transferEt(urunId: urunId, kaynakSubeId: a, hedefSubeId: b, miktar: 4);
+
+      expect(await gidOku(urunId, a), isNotEmpty);
+      expect(await gidOku(urunId, b), isNotEmpty);
+    });
+  });
 }

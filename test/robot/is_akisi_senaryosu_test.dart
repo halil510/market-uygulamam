@@ -15,6 +15,7 @@
 // (~1 sn sürer; normal test paketinde ve CI'da her seferinde koşar.)
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:uuid/uuid.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:market_plus/depolar/banka_hesap_deposu.dart';
 import 'package:market_plus/depolar/cari_deposu.dart';
@@ -325,7 +326,7 @@ void main() {
     await adim('15. Şubeler arası transfer: 5 su Merkez → Şube 2', () async {
       final sube2 = await db.insert('subeler', {'sube_kodu': 'SUBE2', 'sube_adi': 'Şube 2'});
       final merkez = v.id['sube']!;
-      await db.insert('sube_urun', {'urun_id': su, 'sube_id': merkez, 'stok': 50.0},
+      await db.insert('sube_urun', {'global_id': const Uuid().v4(), 'urun_id': su, 'sube_id': merkez, 'stok': 50.0},
           conflictAlgorithm: ConflictAlgorithm.replace);
       await SubeUrunDeposu().transferEt(
           urunId: su, kaynakSubeId: merkez, hedefSubeId: sube2, miktar: 5);

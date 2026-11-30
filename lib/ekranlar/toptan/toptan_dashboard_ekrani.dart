@@ -269,10 +269,16 @@ class _ToptanDashboardEkraniState extends State<ToptanDashboardEkrani> {
                   return Container(
                     margin: const EdgeInsets.only(bottom: 8),
                     decoration: BoxDecoration(
-                      color: context.cardBg, borderRadius: BorderRadius.circular(14),
                       boxShadow: [BoxShadow(color: Colors.black.withAlpha(10), blurRadius: 4)],
+                      borderRadius: BorderRadius.circular(14),
                     ),
-                    child: ListTile(
+                    // Material: ListTile ink/arka planı görünür olsun
+                    // ("ink splashes may be invisible" uyarısı).
+                    child: Material(
+                      color: context.cardBg,
+                      borderRadius: BorderRadius.circular(14),
+                      clipBehavior: Clip.antiAlias,
+                      child: ListTile(
                       onTap: () => _paneliAc(bayi),
                       leading: CircleAvatar(
                         backgroundColor: AppRenkler.primary.withAlpha(30),
@@ -293,6 +299,7 @@ class _ToptanDashboardEkraniState extends State<ToptanDashboardEkrani> {
                                 fontWeight: limitAsimi ? FontWeight.w700 : FontWeight.normal)),
                       ]),
                       trailing: const Icon(Icons.chevron_right),
+                    ),
                     ),
                   );
                 },

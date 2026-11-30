@@ -181,7 +181,9 @@ class _OdemeSecimSheet extends StatelessWidget {
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
       ),
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
+      // Alt pencere yüksekliği ekranın 9/16'sı ile sınırlı: içerik 0,6 px
+      // bile fazlaysa taşıyordu — kaydırılabilir yapıldı.
+      child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
         Container(width: 40, height: 4,
             decoration: BoxDecoration(
                 color: context.borderColor,
@@ -214,7 +216,9 @@ class _OdemeSecimSheet extends StatelessWidget {
                     border: Border.all(color: y.renk.withAlpha(120), width: 1.2),
                     borderRadius: BorderRadius.circular(14),
                   ),
-                  child: Column(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Icon(y.ikon, color: y.renk, size: 28),
@@ -230,7 +234,7 @@ class _OdemeSecimSheet extends StatelessWidget {
                             style: TextStyle(
                                 fontSize: 9, color: context.textSecondary)),
                     ],
-                  ),
+                  )),
                 ),
               ),
             );
@@ -242,7 +246,7 @@ class _OdemeSecimSheet extends StatelessWidget {
             child: Text('Klavye: 1 Nakit · 2 Kart · 3 Havale · 4 Cari · 5 QR · 6 Karma',
                 style: TextStyle(color: context.textSecondary, fontSize: 11)),
           ),
-      ]),
+      ])),
     ));
   }
 }

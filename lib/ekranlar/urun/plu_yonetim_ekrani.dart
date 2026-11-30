@@ -208,18 +208,28 @@ class _PluYonetimEkraniState extends ConsumerState<PluYonetimEkrani>
                 style: TextStyle(fontSize: 10, color: TsRenk.metinIkincil(context),
                     fontFamily: 'monospace')),
             const SizedBox(height: 6),
-            Row(children: [
-              Text('Boyut:', style: TextStyle(fontSize: 11, color: context.textSecondary)),
-              const SizedBox(width: 6),
-              _boyutBtn(u, 1, 'Küçük'),
-              const SizedBox(width: 4),
-              _boyutBtn(u, 2, 'Orta'),
-              const SizedBox(width: 4),
-              _boyutBtn(u, 3, 'Büyük'),
-              const Spacer(),
-              Text(ParaUtils.formatla(u.satisFiyati),
-                  style: TsMetin.kucukVurgu),
-            ]),
+            // Wrap: dar telefonda boyut düğmeleri + fiyat sığmazsa alt satıra
+            // iner (önceden Row 20-28 px sağdan taşıyordu).
+            Wrap(
+              spacing: 4,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(right: 2),
+                  child: Text('Boyut:',
+                      style: TextStyle(fontSize: 11, color: context.textSecondary)),
+                ),
+                _boyutBtn(u, 1, 'Küçük'),
+                _boyutBtn(u, 2, 'Orta'),
+                _boyutBtn(u, 3, 'Büyük'),
+                Padding(
+                  padding: const EdgeInsets.only(left: 6),
+                  child: Text(ParaUtils.formatla(u.satisFiyati),
+                      style: TsMetin.kucukVurgu),
+                ),
+              ],
+            ),
           ],
         )),
         IconButton(

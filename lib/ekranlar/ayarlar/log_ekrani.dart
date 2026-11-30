@@ -248,12 +248,16 @@ class _LogEkraniState extends ConsumerState<LogEkrani> {
                         final zaman = r['zaman'] != null
                             ? DateTime.tryParse(r['zaman'].toString())
                             : null;
-                        return Container(
-                          margin: const EdgeInsets.only(bottom: 6),
-                          decoration: BoxDecoration(
-                            color: TsRenk.kart(context),
+                        // Material: ListTile/ExpansionTile'ın ink/arka planı görünür
+                        // olsun ("ink splashes may be invisible" uyarısı).
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Material(
+                          color: TsRenk.kart(context),
+                          clipBehavior: Clip.antiAlias,
+                          shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: renk.withAlpha(76)),
+                            side: BorderSide(color: renk.withAlpha(76)),
                           ),
                           child: ExpansionTile(
                             leading: Icon(_ikon(seviye), color: renk, size: 20),
@@ -270,6 +274,7 @@ class _LogEkraniState extends ConsumerState<LogEkrani> {
                               if (r['yigin'] != null) _detayTile('Stack Trace', r['yigin'].toString(), context.textSecondary),
                               if (r['ek'] != null) _detayTile('Ek Bilgi', r['ek'].toString(), context.textSecondary),
                             ],
+                          ),
                           ),
                         );
                       },

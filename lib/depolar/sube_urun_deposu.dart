@@ -76,6 +76,17 @@ class SubeUrunDeposu {
     ''', [urunId]);
   }
 
+  /// Mevcut satırın global_id'si boşsa (eski göç / elle eklenmiş satır)
+  /// güncellemeye taze bir UUID ekler — CLAUDE.md §3.6: update öncesi
+  /// global_id boşsa üret. Aksi halde BulutManager.upsert "kimliksiz satır"
+  /// diyerek satırı buluta hiç göndermez (sube_urun'da `id` sütunu yok).
+  Map<String, Object?> _gidGarantiliGuncelleme(
+      Map<String, Object?>? mevcutSatir, Map<String, Object?> degerler) {
+    final gid = mevcutSatir?['global_id'] as String?;
+    if (gid != null && gid.isNotEmpty) return degerler;
+    return {...degerler, 'global_id': const Uuid().v4()};
+  }
+
   /// Verilen şubede stoğu MUTLAK bir değere ayarlar (satır yoksa oluşturur).
   /// stokDus/stokGir bu fonksiyonun üzerine inşa edilir.
   Future<void> stokAyarla(int urunId, int subeId, double yeniMiktar) async {
@@ -92,7 +103,8 @@ class SubeUrunDeposu {
         });
       } else {
         await db.update('sube_urun',
-            {'stok': yeniMiktar, 'son_guncelleme': now, 'last_updated': now},
+            _gidGarantiliGuncelleme(mevcut,
+                {'stok': yeniMiktar, 'son_guncelleme': now, 'last_updated': now}),
             where: 'urun_id = ? AND sube_id = ?', whereArgs: [urunId, subeId]);
       }
       final satir = await satirGetir(urunId, subeId);
@@ -119,7 +131,8 @@ class SubeUrunDeposu {
     } else {
       final mevcut = (rows.first['stok'] as num?)?.toDouble() ?? 0.0;
       await txn.update('sube_urun',
-          {'stok': mevcut + fark, 'son_guncelleme': now, 'last_updated': now},
+          _gidGarantiliGuncelleme(rows.first,
+              {'stok': mevcut + fark, 'son_guncelleme': now, 'last_updated': now}),
           where: 'urun_id = ? AND sube_id = ?', whereArgs: [urunId, subeId]);
     }
   }
@@ -190,7 +203,8 @@ class SubeUrunDeposu {
         });
       } else {
         await txn.update('sube_urun',
-            {'stok': yeniStok, 'son_guncelleme': now, 'last_updated': now},
+            _gidGarantiliGuncelleme(rows.first,
+                {'stok': yeniStok, 'son_guncelleme': now, 'last_updated': now}),
             where: 'urun_id = ? AND sube_id = ?', whereArgs: [urunId, subeId]);
       }
     }

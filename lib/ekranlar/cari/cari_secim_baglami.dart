@@ -30,8 +30,13 @@ class CariSecimCubugu extends StatelessWidget {
           height: 44,
           child: Row(children: [
             const SizedBox(width: 12),
-            Text(mesaj, style: const TextStyle(fontWeight: FontWeight.w600)),
-            const Spacer(),
+            // Dar (telefon) ekranda uzun mesaj "Kapat" düğmesini taşırmasın.
+            Expanded(
+              child: Text(mesaj,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w600)),
+            ),
             TextButton.icon(
               onPressed: onKapat,
               icon: const Icon(Icons.close, size: 18),

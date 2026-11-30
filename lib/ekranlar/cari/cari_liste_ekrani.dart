@@ -564,6 +564,7 @@ class _CariKart extends ConsumerWidget {
         borderRadius: BorderRadius.circular(6),
       ),
       child: Text(etiket,
+          maxLines: 1, overflow: TextOverflow.ellipsis,
           style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: renk)),
     );
   }
@@ -640,12 +641,16 @@ class _CariKart extends ConsumerWidget {
                 // için anlamsız/teknikti. Artık kullanıcının daha
                 // anlamlı bulacağı bir TİP ETİKETİ gösteriliyor:
                 // Müşteri / Tedarikçi / Bayi / Toptan Müşteri.
-                _tipEtiketi(cari),
+                Flexible(child: _tipEtiketi(cari)),
                 const SizedBox(width: 8),
                 if (cari.telefon != null) ...[
                   Icon(Icons.phone_outlined, size: 11, color: context.textSecondary),
                   const SizedBox(width: 2),
-                  Text(cari.telefon!, style: TextStyle(fontSize: 11, color: context.textSecondary)),
+                  Flexible(
+                    child: Text(cari.telefon!,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 11, color: context.textSecondary)),
+                  ),
                 ],
               ]),
             ]),

@@ -244,16 +244,20 @@ class _CariEkleEkraniState extends ConsumerState<CariEkleEkrani> {
                   // çevrildi.
                   DropdownButtonFormField<String>(
                     initialValue: _cariTipi,
+                    isExpanded: true,
                     decoration: const InputDecoration(border: OutlineInputBorder(), isDense: true),
                     items: const [
                       DropdownMenuItem(value: 'Müşteri', child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(Icons.person, size: 18), SizedBox(width: 8), Text('Müşteri'),
+                        Icon(Icons.person, size: 18), SizedBox(width: 8),
+                        Flexible(child: Text('Müşteri', overflow: TextOverflow.ellipsis)),
                       ])),
                       DropdownMenuItem(value: 'Tedarikçi', child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(Icons.local_shipping, size: 18), SizedBox(width: 8), Text('Tedarikçi'),
+                        Icon(Icons.local_shipping, size: 18), SizedBox(width: 8),
+                        Flexible(child: Text('Tedarikçi', overflow: TextOverflow.ellipsis)),
                       ])),
                       DropdownMenuItem(value: 'Hem Müşteri Hem Tedarikçi', child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(Icons.sync_alt, size: 18), SizedBox(width: 8), Text('Hem Müşteri Hem Tedarikçi'),
+                        Icon(Icons.sync_alt, size: 18), SizedBox(width: 8),
+                        Flexible(child: Text('Hem Müşteri Hem Tedarikçi', overflow: TextOverflow.ellipsis)),
                       ])),
                     ],
                     onChanged: (v) {

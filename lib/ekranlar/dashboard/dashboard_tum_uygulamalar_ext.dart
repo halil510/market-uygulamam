@@ -125,7 +125,9 @@ extension _DashboardTumUygulamalarExt on _DashboardEkraniState {
         }
       },
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 10),
+        // Telefonda kart ~87x97 px: 2 satırlı adlarda taşmasın diye dikey
+        // boşluk/ikon dolgusu küçük tutulur (önceden 8,9 px alttan taşıyordu).
+        padding: const EdgeInsets.symmetric(vertical: 6),
         decoration: BoxDecoration(
           color: context.cardBg,
           borderRadius: BorderRadius.circular(16),
@@ -141,14 +143,14 @@ extension _DashboardTumUygulamalarExt on _DashboardEkraniState {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
                 color: item.renk.withAlpha(26),
                 borderRadius: BorderRadius.circular(14),
               ),
               child: Icon(item.ikon, size: 24, color: item.renk),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
             Text(
               item.ad,
               textAlign: TextAlign.center,

@@ -214,7 +214,9 @@ class _OdemeSecimSheet extends StatelessWidget {
                     border: Border.all(color: y.renk.withAlpha(120), width: 1.2),
                     borderRadius: BorderRadius.circular(14),
                   ),
-                  child: Column(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Icon(y.ikon, color: y.renk, size: 28),
@@ -230,7 +232,7 @@ class _OdemeSecimSheet extends StatelessWidget {
                             style: TextStyle(
                                 fontSize: 9, color: context.textSecondary)),
                     ],
-                  ),
+                  )),
                 ),
               ),
             );

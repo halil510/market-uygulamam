@@ -713,6 +713,7 @@ class _FaturaEkleEkraniState extends ConsumerState<FaturaEkleEkrani> {
             child: DropdownButtonFormField<String>(
               initialValue: k.kdvOran,
               isDense: true,
+              isExpanded: true,
               decoration: const InputDecoration(
                   labelText: 'KDV%', border: OutlineInputBorder()),
               items: ['0', '1', '8', '10', '18', '20']

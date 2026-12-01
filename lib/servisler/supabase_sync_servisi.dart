@@ -50,6 +50,16 @@ class SyncSonuc {
   }
 }
 
+/// Çekmede polimorfik referansı (kasa/stok hareketi referans_id) çözülemeyen
+/// satır bu turda BEKLETİLSİN mi? Ebeveyn bulutta kalıcı yoksa (silinmiş) ya da
+/// 4 turdur beklendiyse bekletme: satır bağlantısız eklenir (eski davranış).
+@visibleForTesting
+bool polimorfikReferansBeklesinMi({
+  required int oncekiDeneme,
+  required bool ebeveynKaliciYok,
+}) =>
+    !ebeveynKaliciYok && oncekiDeneme < 4;
+
 class SupabaseSyncServisi {
   static const _prefCihaz = 'mp_cihaz_id';
 
@@ -1458,6 +1468,11 @@ class SupabaseSyncServisi {
 
         var atlananFk = 0;
         var yetimAtlanan = 0;
+        // Polimorfik referansın (kasa/stok hareketi referans_id) bekletme
+        // kararı için bu tablonun önceki ebeveyn-bekleme deneme sayısı.
+        final oncekiFkDeneme = (await SharedPreferences.getInstance())
+                .getInt('mp_sync_fk_atla_$tablo') ??
+            0;
         for (final r in tumKayitlar) {
           final m = Map<String, dynamic>.from(r);
           m.remove('id');
@@ -1510,6 +1525,20 @@ class SupabaseSyncServisi {
                 } else {
                   atlananFk++;
                 }
+                break;
+              } else if (KolonHaritalama.polimorfikKolonMu(tablo, kolon) &&
+                  polimorfikReferansBeklesinMi(
+                      oncekiDeneme: oncekiFkDeneme,
+                      ebeveynKaliciYok:
+                          await bulutEbeveynKaliciYok(parentTablo, cloudId))) {
+                // 🔴 Kasa/stok hareketinin referans_id'si zorunlu değil; ama
+                // ebeveyn (satış) bu turda yerelde yokken alan silinip satır
+                // bağlantısız eklenirse sonraki turlar "Değişiklik yok" der ve
+                // bağlantı bir daha onarılmaz (Veri Sağlığı Satış-Kasa uyarısı,
+                // MKP2026220000006). Satırı bu turda ATLA — filigran
+                // ilerlemez, ebeveyn gelince satır bağlı eklenir.
+                atlaSatir = true;
+                atlananFk++;
                 break;
               } else {
                 m.remove(kolon);

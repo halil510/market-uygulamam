@@ -274,8 +274,11 @@ class _DashboardEkraniState extends ConsumerState<DashboardEkrani>
       padding: const EdgeInsets.symmetric(vertical: 12),
       child: _sayfaGostergesi(),
     );
+    // Geçiş çubuğu her platformda sayfa alanının ÜSTÜNDE: telefonda altta
+    // kalınca (sabit %66 yükseklik + başlık + uyarı bandı) ekran dışına
+    // taşıyor, İstatistikler/Fiyat Gör sayfaları fark edilmiyordu.
     return Column(children: [
-      if (Platform.isWindows) gecis,
+      gecis,
       SizedBox(
         height: MediaQuery.of(context).size.height * 0.66,
         child: PageView(
@@ -288,7 +291,6 @@ class _DashboardEkraniState extends ConsumerState<DashboardEkrani>
           ],
         ),
       ),
-      if (!Platform.isWindows) gecis,
     ]);
   }
 

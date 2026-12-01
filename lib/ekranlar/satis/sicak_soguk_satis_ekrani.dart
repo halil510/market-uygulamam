@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:market_plus/cekirdek/utils/metin_arama.dart';
 import '../../widgetlar/ortak/app_widgetlar.dart';
+import '../../widgetlar/ortak/cari_sec_dialog.dart';
 import '../../servisler/barkod_servisi.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -95,22 +96,21 @@ class _SicakSogukSatisEkraniState extends ConsumerState<SicakSogukSatisEkrani> {
             // Cari seçim
             GestureDetector(
               onTap: () async {
-                final cariler = ref.read(carilerProvider).musteriler;
+                // carilerProvider kendiliğinden kapanır: Cariler ekranı açık değilken
+                // ref.read(...).musteriler HENÜZ YÜKLENMEMİŞ boş listeyi verip diyaloğu
+                // bomboş açıyordu (telefon turu, 2026-12-01). Müşteriler doğrudan
+                // okunur; filtre durumundan da bağımsızdır.
+                final cariler = await ref.read(carilerProvider.notifier).musterileriGetir();
+                if (!context.mounted) return;
+                final secilen = await showDialog<CariModel>(
+                  context: context,
+                  builder: (ctx) => CariSecDialog(
+                    cariler: cariler,
+                    kayitsizSecenegi: false, // eski davranış: yalnız kayıtlı müşteri
+                    bosListeMesaji: 'Kayıtlı müşteri yok',
+                  ),
+                );
                 if (!mounted) return;
-                final secilen = await showDialog<CariModel>(context: context,
-                  builder: (ctx) => AlertDialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-                    title: const Text('Müşteri Seç'),
-                    content: SizedBox(height: 300, width: double.maxFinite,
-                      child: ListView.builder(
-                        itemCount: cariler.length,
-                        itemBuilder: (_, i) => ListTile(
-                          dense: true,
-                          title: Text(cariler[i].unvan),
-                          subtitle: Text(cariler[i].telefon ?? ''),
-                          onTap: () => Navigator.pop(ctx, cariler[i])))),
-                    actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('İptal'))],
-                  ));
                 if (secilen != null) {
                   setState(() => _seciliCari = secilen);
                   ref.read(sepetProvider.notifier).musteriSec(secilen);

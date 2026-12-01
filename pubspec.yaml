@@ -1,7 +1,7 @@
 name: market_plus
 description: Profesyonel Market Yönetim Sistemi
 publish_to: 'none'
-version: 2.3.18+22
+version: 2.3.19+23
 
 environment:
   sdk: ^3.13.0

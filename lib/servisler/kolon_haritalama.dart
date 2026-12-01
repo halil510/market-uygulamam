@@ -277,7 +277,10 @@ class KolonHaritalama {
     'gider': 'giderler',
     'alim': 'tedarikci_siparisler', 'alim_iptal': 'tedarikci_siparisler',
     'tedarikci_iade': 'tedarikci_iadeler', 'tedarikci_iade_iptal': 'tedarikci_iadeler',
-    'toptan_siparis': 'bekleyen_siparisler',
+    // referans_id = onaylanan SATIŞ id'si (bekleyen_siparis_deposu.dart,
+    // stokDusFefoTxn referansId: satisId) — sipariş id'si DEĞİL. Eskiden
+    // 'bekleyen_siparisler' yazıyordu → id yanlış tabloda aranıp buluta boş gidiyordu.
+    'toptan_siparis': 'satislar',
     'cari_hareket': 'cari_hareket', 'cari_hareket_iptal': 'cari_hareket',
   };
 

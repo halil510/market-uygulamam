@@ -378,6 +378,10 @@ class _CariListeEkraniState extends ConsumerState<CariListeEkrani>
               labelColor: Colors.white,
               unselectedLabelColor: Colors.white60,
               labelStyle: TsMetin.kucukVurgu,
+              // 4 sekme dar telefonda "Tümü (117", "Tedarikçi (" diye kesiliyordu:
+              // kaydırılabilir + sola hizalı, etiketler tam görünür.
+              isScrollable: true,
+              tabAlignment: TabAlignment.start,
               tabs: [
                 Tab(text: 'Tümü (${tum.length})'),
                 Tab(text: 'Müşteri (${musteriler.length})'),

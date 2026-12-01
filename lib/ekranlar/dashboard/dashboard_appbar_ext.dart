@@ -121,15 +121,19 @@ extension _DashboardAppBarExt on _DashboardEkraniState {
                                             : Icons.apps,
                                         size: 16,
                                         color: Colors.white),
-                                    const SizedBox(width: 4),
-                                    Text(
-                                        _tumUygulamalarGoster
-                                            ? 'Ana Sayfa'
-                                            : 'Tümü',
-                                        style: const TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w500)),
+                                    // Dar telefonda yalnız simge: eylem ikonları sağdan 176 dp
+                                    // yer kaplıyor, yazı şube adını "T…" diye kesiyordu.
+                                    if (MediaQuery.sizeOf(context).width >= 480) ...[
+                                      const SizedBox(width: 4),
+                                      Text(
+                                          _tumUygulamalarGoster
+                                              ? 'Ana Sayfa'
+                                              : 'Tümü',
+                                          style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w500)),
+                                    ],
                                   ]),
                             ),
                           ),

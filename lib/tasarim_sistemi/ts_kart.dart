@@ -175,9 +175,16 @@ class TsKart extends StatelessWidget {
                     style: TsMetin.kucuk
                         .copyWith(color: TsRenk.metinIkincil(context))),
                 const SizedBox(height: TsBosluk.xs),
-                Text(deger ?? '',
-                    style: TsMetin.baslikL
-                        .copyWith(color: TsRenk.metinBirincil(context))),
+                // Dar kartta tutar ("₺11.000,00") ortadan bölünüp "0" alt satıra
+                // düşüyordu (telefon, Finans Merkezi): tek satır, sığmazsa küçülür.
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(deger ?? '',
+                      maxLines: 1,
+                      style: TsMetin.baslikL
+                          .copyWith(color: TsRenk.metinBirincil(context))),
+                ),
                 if (altDeger != null) ...[
                   const SizedBox(height: TsBosluk.xs),
                   Text(altDeger!,

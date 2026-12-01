@@ -495,6 +495,10 @@ extension _UrunListeDialoglarExt on _UrunListeEkraniState {
                                 ? Colors.white
                                 : context.textPrimary)),
                     selected: tmpSiralama == deger,
+                    // Seçili çip beyaz yazı kullanıyor; tema seçili rengi %10
+                    // saydam mavi → beyaz üstüne beyaz okunmuyordu (telefon, 12-01).
+                    selectedColor: TsRenk.primary,
+                    checkmarkColor: Colors.white,
                     backgroundColor: context.inputFill,
                     onSelected: (_) => ss(() => tmpSiralama = deger),
                   ),

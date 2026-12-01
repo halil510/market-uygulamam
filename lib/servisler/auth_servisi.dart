@@ -338,6 +338,15 @@ class AuthServisi {
     }
   }
 
+  /// Aktif kullanıcının şifresini DOĞRULAR (oturumu/deneme sayacını
+  /// değiştirmez). Tehlikeli işlemlerde (ör. audit log temizliği) şifre
+  /// tekrar sorulurken kullanılır.
+  Future<bool> sifreDogrula(String sifre) async {
+    final k = _aktifKullanici;
+    if (k == null) return false;
+    return await _depo.girisKontrol(k.kullaniciAdi, sifre) != null;
+  }
+
   // ── Şifre değiştir ────────────────────────────────────────────────────
   Future<bool> sifreDegistir(String eskiSifre, String yeniSifre) async {
     if (_aktifKullanici == null) return false;

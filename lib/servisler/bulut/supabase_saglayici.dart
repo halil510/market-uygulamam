@@ -672,6 +672,23 @@ class SupabaseSaglayici implements IBulutSaglayici {
     }
   }
 
+  /// Audit log temizliği: `tarih` değeri [kesim]'den ESKİ satırları buluttan
+  /// kalıcı siler. Yalnız `audit_log` için izinli (başka tabloya yanlışlıkla
+  /// toplu silme gitmesin). Silinen satır sayısını döndürür.
+  Future<int> auditLogEskiKayitlariSil(DateTime kesim) async {
+    final deger = Uri.encodeComponent(kesim.toUtc().toIso8601String());
+    final r = await http.delete(
+      Uri.parse('$_rest/audit_log?tarih=lt.$deger'),
+      headers: {..._h, 'Prefer': 'return=representation'},
+    ).timeout(const Duration(seconds: 60));
+    if (r.statusCode >= 400) {
+      throw BulutIstekHatasi(r.statusCode,
+          'audit_log temizle: ${r.body.substring(0, r.body.length.clamp(0, 200))}');
+    }
+    final govde = jsonDecode(r.body);
+    return govde is List ? govde.length : 0;
+  }
+
   @override
   Future<void> ayarlariKaydet(Map<String,String> ayarlar) async {
     final mevcutUrl = ayarlar['url'] ?? await SupabaseAyarlari.urlOku() ?? '';

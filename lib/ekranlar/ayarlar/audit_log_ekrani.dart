@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../../uygulama/tema/uygulama_temasi.dart';
 import '../../tasarim_sistemi/tasarim_sistemi.dart';
 import '../../servisler/audit_log_servisi.dart';
+import '../../servisler/auth_servisi.dart';
 
 class AuditLogEkrani extends StatefulWidget {
   const AuditLogEkrani({super.key});
@@ -46,6 +47,67 @@ class _AuditLogEkraniState extends State<AuditLogEkrani> {
     }
   }
 
+  bool _temizleniyor = false;
+
+  // Yönetici + şifre doğrulamalı, en az 90 günlük eski kayıt temizliği.
+  Future<void> _temizle() async {
+    if (_temizleniyor) return;
+    final sifreK = TextEditingController();
+    var gun = AuditLogServisi.enAzSaklamaGunu;
+    final onay = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          title: const Text('Eski kayıtları temizle'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Text('Seçilen günden eski işlem geçmişi kayıtları bu cihazdan '
+                've buluttan KALICI silinir. Son 90 gün her zaman saklanır. '
+                'Diğer cihazlar kendi kayıtlarını ayrıca temizler.'),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<int>(
+              initialValue: gun,
+              decoration: const InputDecoration(labelText: 'Şundan eski olanlar'),
+              items: const [
+                DropdownMenuItem(value: 90, child: Text('90 günden eski')),
+                DropdownMenuItem(value: 180, child: Text('180 günden eski')),
+                DropdownMenuItem(value: 365, child: Text('1 yıldan eski')),
+              ],
+              onChanged: (v) => setD(() => gun = v ?? gun),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: sifreK,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'Şifreniz'),
+            ),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Vazgeç')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Sil')),
+          ],
+        ),
+      ),
+    );
+    final sifre = sifreK.text;
+    sifreK.dispose();
+    if (onay != true || !mounted) return;
+    _temizleniyor = true;
+    try {
+      final sonuc = await AuditLogServisi().eskiKayitlariTemizle(gunSayisi: gun, sifre: sifre);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('${sonuc.yerelSilinen} kayıt silindi'
+              '${sonuc.bulutDenendi ? ' (bulut: ${sonuc.bulutSilinen})' : ''}')));
+      await _yukle();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
+    } finally {
+      _temizleniyor = false;
+    }
+  }
+
   (IconData, Color) _islemGorseli(String tur) {
     switch (tur) {
       case 'Silme':
@@ -64,6 +126,12 @@ class _AuditLogEkraniState extends State<AuditLogEkrani> {
       appBar: TsAppBar(
         baslik: 'İşlem Geçmişi (Audit Log)',
         aksiyonlar: [
+          if (AuthServisi().isAdmin)
+            IconButton(
+              icon: const Icon(Icons.cleaning_services_outlined),
+              tooltip: 'Eski kayıtları temizle',
+              onPressed: _temizle,
+            ),
           PopupMenuButton<String?>(
             icon: const Icon(Icons.filter_list),
             onSelected: (v) { setState(() => _tabloFiltre = v); _yukle(); },

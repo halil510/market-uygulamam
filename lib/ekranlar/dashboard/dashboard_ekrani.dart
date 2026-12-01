@@ -223,17 +223,9 @@ class _DashboardEkraniState extends ConsumerState<DashboardEkrani>
     final dashAsync = ref.watch(dashboardProvider);
     return Scaffold(
       backgroundColor: context.scaffoldBg,
-      // "Barkopro" asistanı: basınca AI sohbeti açılır ve mikrofon dinlemeye
-      // başlar (Windows'ta yazmaya hazır). İşlemler yine onay kartıyla yapılır.
-      floatingActionButton: _tumUygulamalarGoster
-          ? null
-          : FloatingActionButton.extended(
-              heroTag: 'barkopro_asistan',
-              onPressed: () => context.push('/ai', extra: const {'sohbet': true, 'dinle': true}),
-              icon: Icon(Platform.isWindows ? Icons.smart_toy_outlined : Icons.mic),
-              label: const Text('Barkopro'),
-              tooltip: 'Asistana sor / komut ver',
-            ),
+      // "Barkopro" asistan butonu artık yüzen buton değil: üst barda, bulut
+      // senkron ikonunun yanında (bkz. dashboard_appbar_ext.dart). Kartların
+      // üstüne binmesin diye taşındı (kullanıcı isteği, 2026-12-01).
       body: RefreshIndicator(
         onRefresh: () => ref.read(dashboardProvider.notifier).yenile(),
         child: CustomScrollView(

@@ -27,11 +27,12 @@ extension _DashboardAnaButonlarExt on _DashboardEkraniState {
                 childAspectRatio: 1.2,
               )
             : SliverGridDelegateWithFixedCrossAxisCount(
+                // Telefonda 3 sütun: kartlar küçülür, 12 buton tek ekrana yaklaşır.
                 crossAxisCount: TsResponsive.izgaraKolonSayisi(context,
-                    telefon: 2, tablet: 3, genis: 4),
+                    telefon: 3, tablet: 4, genis: 4),
                 mainAxisSpacing: 10,
                 crossAxisSpacing: 10,
-                childAspectRatio: 1.2,
+                childAspectRatio: 1.0,
               ),
         itemCount: liste.length,
         itemBuilder: (_, i) => _buyukMenuKarti(liste[i]),
@@ -75,12 +76,12 @@ extension _DashboardAnaButonlarExt on _DashboardEkraniState {
               item.renk.withAlpha(204),
             ],
           ),
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(20),
           boxShadow: [
             BoxShadow(
               color: item.renk.withAlpha(76),
-              blurRadius: 16,
-              offset: const Offset(0, 6),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
             ),
           ],
         ),
@@ -92,25 +93,25 @@ extension _DashboardAnaButonlarExt on _DashboardEkraniState {
               right: 0,
               child: Opacity(
                 opacity: 0.08,
-                child: Icon(item.ikon, size: 80, color: Colors.white),
+                child: Icon(item.ikon, size: 56, color: Colors.white),
               ),
             ),
             // İçerik
             Center(
               child: Padding(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(8),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Container(
-                      padding: const EdgeInsets.all(12),
+                      padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
                         color: Colors.white.withAlpha(30),
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(14),
                       ),
                       child: Icon(item.ikon, size: 24, color: Colors.white),
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 6),
                     Text(
                       item.ad,
                       textAlign: TextAlign.center,

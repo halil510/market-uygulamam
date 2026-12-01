@@ -791,11 +791,23 @@ class _BarkodTaramaDialogState extends State<BarkodTaramaDialog>
     }
   }
 
+  bool _yenidenDeneniyor = false;
+
   Future<void> _yenidenDene() async {
+    // Guard ilk await'ten ÖNCE (CLAUDE.md §5.6). Kamera zaten başlıyor/çalışıyorsa
+    // (izin penceresi açıkken basış dahil) tekrar start() controllerInitializing
+    // hatası verir → hiçbir şey yapma.
+    final ctrl = _ctrl;
+    if (ctrl == null || _yenidenDeneniyor) return;
+    final durum = ctrl.value;
+    if (durum.isStarting || durum.isRunning) return;
+    _yenidenDeneniyor = true;
     try {
-      await _ctrl?.start();
+      await ctrl.start();
     } catch (e) {
       LogServisi().uyari('Barkod kamerası yeniden başlatılamadı', hata: e);
+    } finally {
+      _yenidenDeneniyor = false;
     }
   }
 
@@ -854,6 +866,12 @@ class _BarkodTaramaDialogState extends State<BarkodTaramaDialog>
                     width: c.maxWidth * 0.85,
                     height: c.maxHeight * 0.38,
                   );
+                  // Kamera hatasında (izin yok vb.) çerçeve/köşe/zoom gizlenir;
+                  // yoksa hata mesajı ve butonlarının üstüne biniyordu.
+                  return ValueListenableBuilder<MobileScannerState>(
+                      valueListenable: _ctrl!,
+                      builder: (context, kameraDurumu, _) {
+                  final hata = kameraDurumu.error != null;
                   return Stack(children: [
                     ClipRRect(
                       borderRadius: const BorderRadius.vertical(
@@ -875,6 +893,7 @@ class _BarkodTaramaDialogState extends State<BarkodTaramaDialog>
                         ),
                       ),
                     ),
+                    if (!hata) ...[
                     // 🎯 Hedef çerçevesi — scanWindow ile bire bir hizalı
                     Positioned.fromRect(
                       rect: scanRect,
@@ -926,7 +945,9 @@ class _BarkodTaramaDialogState extends State<BarkodTaramaDialog>
                         ]),
                       ),
                     ),
+                    ],
                   ]);
+                      });
                 }),
         ),
         // Alt ipucu + manuel giriş
@@ -1003,8 +1024,12 @@ class _BarkodTaramaDialogState extends State<BarkodTaramaDialog>
               alignment: WrapAlignment.center,
               children: [
                 if (izinYok)
-                  FilledButton.tonal(
+                  // Koyu zeminde okunur: açık arka plan + koyu yazı.
+                  FilledButton(
                     onPressed: () => openAppSettings(),
+                    style: FilledButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        foregroundColor: Colors.black87),
                     child: const Text('Ayarları Aç'),
                   ),
                 if (_ctrl != null)

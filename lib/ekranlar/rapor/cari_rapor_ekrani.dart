@@ -175,9 +175,14 @@ class _AlacakBorcGrafigi extends StatelessWidget {
         children: [
           Row(
             children: [
-              Text('Alacak / Borç Dengesi',
-                  style: TsMetin.baslikM.copyWith(color: TsRenk.metinBirincil(context))),
-              const Spacer(),
+              // Başlık esner/kısalır; rozet başlığa değmesin (telefon turu).
+              Expanded(
+                child: Text('Alacak / Borç Dengesi',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TsMetin.baslikM.copyWith(color: TsRenk.metinBirincil(context))),
+              ),
+              const SizedBox(width: TsBosluk.sm),
               TsBadge(
                 metin: '${net >= 0 ? "NET ALACAKLI" : "NET BORÇLU"} · ${ParaUtils.formatla(net.abs())}',
                 tur: net >= 0 ? TsBadgeTuru.basarili : TsBadgeTuru.hata,

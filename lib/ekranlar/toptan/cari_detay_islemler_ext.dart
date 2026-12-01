@@ -45,10 +45,13 @@ extension _CariDetayIslemlerExt on _CariDetayPaneliState {
         padding: const EdgeInsets.symmetric(horizontal: 14),
         child: SegmentedButton<String>(
           segments: [
-            ButtonSegment(value: 'Satışlar', label: Text('Satışlar (${_satislar.length})')),
-            ButtonSegment(value: 'Faturalar', label: Text('Faturalar (${_faturalar.length})')),
-            ButtonSegment(value: 'Tahsilatlar', label: Text('Tahsilat (${_tahsilatlar.length})')),
+            ButtonSegment(value: 'Satışlar', label: _segmentMetni('Satışlar (${_satislar.length})')),
+            ButtonSegment(value: 'Faturalar', label: _segmentMetni('Faturalar (${_faturalar.length})')),
+            ButtonSegment(value: 'Tahsilatlar', label: _segmentMetni('Tahsilat (${_tahsilatlar.length})')),
           ],
+          // Seçili simgesi yer kaplayıp "Satışlar (3)" etiketini iki satıra
+          // bölüyordu (telefon turu, 2026-12-01).
+          showSelectedIcon: false,
           selected: {_islemAlt},
           onSelectionChanged: (s) => setState(() => _islemAlt = s.first),
           style: const ButtonStyle(visualDensity: VisualDensity.compact),
@@ -129,6 +132,9 @@ extension _CariDetayIslemlerExt on _CariDetayPaneliState {
       ),
     );
   }
+
+  /// Dar ekranda tek satırda kalır, sığmazsa küçülür.
+  Widget _segmentMetni(String m) => FittedBox(fit: BoxFit.scaleDown, child: Text(m, maxLines: 1));
 
   // ══════════════════ SATIŞLAR (Cari Ekstre) ══════════════════
   Widget _satislarSekmesi() {

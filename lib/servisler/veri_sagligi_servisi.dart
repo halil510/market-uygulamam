@@ -20,6 +20,7 @@
 //    bakiyelerle Yıl Sonu Devri'nin sessizce geçmesi engellenir.
 //  • [kontrolleriAkisla] sonuçları geldikçe verir — ekran ağır kontrolleri
 //    (PRAGMA integrity_check vb.) beklerken boş "yükleniyor"da kalmaz.
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:sqflite/sqflite.dart';
 
 import '../cekirdek/utils/hata_utils.dart';
@@ -322,33 +323,55 @@ class VeriSagligiServisi {
   // için ayrı kasa hareketi açar) en az bir kasa hareketine sahip olmalı.
   Future<SaglikKontrolSonucu> _satisKasaTutarliligi(_Kontrol k) async {
     final db = await _db;
-    final sayi = _sayiOku(await db.rawQuery('''
-      SELECT COUNT(*) as n FROM satislar s
+    // Fiş numaraları da çekilir: kullanıcı hangi satış olduğunu görebilsin.
+    final eksikler = await db.rawQuery('''
+      SELECT s.fis_no AS fis_no FROM satislar s
       WHERE s.is_deleted = 0 AND s.odeme_yontemi != 'Cari' AND s.odenen_tutar > 0.005
         AND NOT EXISTS (
           SELECT 1 FROM kasa_hareketleri k
           WHERE k.referans_id = s.id AND k.referans_turu = 'satis' AND k.deleted_at IS NULL
         )
-    '''));
+      ORDER BY s.id DESC
+    ''');
+    final sayi = eksikler.length;
+    final fisler =
+        eksikler.take(5).map((r) => r['fis_no']).where((f) => f != null).join(', ');
     return k.sonuc(
         _kademe(sayi),
         sayi == 0
             ? 'Her nakit/kart/karma satışın kasa karşılığı var.'
-            : '$sayi satışın (nakit/kart/karma) kasa hareketi eksik.',
+            : '$sayi satışın (nakit/kart/karma) kasa hareketi eksik'
+                '${fisler.isEmpty ? '.' : ': $fisler'}',
         sayi: sayi);
   }
 
   // ── Satış-Stok tutarlılığı ──────────────────────────────────────────
-  Future<SaglikKontrolSonucu> _satisStokTutarliligi(_Kontrol k) async {
-    final db = await _db;
-    final sayi = _sayiOku(await db.rawQuery('''
-      SELECT COUNT(*) as n FROM satis_kalem sk
+  /// Stok hareketi eksik satış kalemi sayan sorgu (test de AYNI sorguyu kullanır).
+  ///
+  /// Bir satışın stok düşümü şu türlerle yazılır: 'satis' (hızlı satış, masa),
+  /// 'fis_guncelleme' (fiş güncellenince), 'toptan_satis' (toptan satış),
+  /// 'toptan_siparis' (bekleyen sipariş onayı). Eskiden yalnız 'satis'
+  /// aranıyordu → toptan/güncellenmiş satışlar yanlışlıkla "eksik" çıkıyordu.
+  /// Eski sürümde 'toptan_siparis' hareketi buluta referans_id BOŞ gidiyordu
+  /// (kolon_haritalama düzeltildi); o kayıtlar için aynı ürünün referanssız
+  /// 'toptan_siparis' hareketi de kabul edilir.
+  @visibleForTesting
+  static const String satisStokEksikSorgusu = '''
+      SELECT sk.satis_id AS satis_id, sk.urun_id AS urun_id FROM satis_kalem sk
       JOIN satislar s ON s.id = sk.satis_id AND s.is_deleted = 0
       WHERE NOT EXISTS (
         SELECT 1 FROM stok_hareket sh
-        WHERE sh.referans_id = sk.satis_id AND sh.referans_turu = 'satis' AND sh.urun_id = sk.urun_id
+        WHERE sh.urun_id = sk.urun_id AND (
+          (sh.referans_id = sk.satis_id AND sh.referans_turu IN
+            ('satis', 'fis_guncelleme', 'toptan_satis', 'toptan_siparis'))
+          OR (sh.referans_id IS NULL AND sh.referans_turu = 'toptan_siparis')
+        )
       )
-    '''));
+    ''';
+
+  Future<SaglikKontrolSonucu> _satisStokTutarliligi(_Kontrol k) async {
+    final db = await _db;
+    final sayi = (await db.rawQuery(satisStokEksikSorgusu)).length;
     return k.sonuc(
         _kademe(sayi, sariEnFazla: 5),
         sayi == 0

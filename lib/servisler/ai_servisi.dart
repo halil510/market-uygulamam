@@ -65,8 +65,11 @@ class AiServisi {
       final gider  = (g['toplam'] as num?)?.toDouble() ?? 0;
 
       // Kritik stok sayısı
+      // KANONİK tanım (Stok Listesi / Satın Alma / Risk ile aynı): kullanıcının
+      // girdiği minimum stoğa inen ürünler. Önceden minimum girilmemişse
+      // uydurma "5" varsayılıyor, 1394 ürün "kritik" görünüyordu.
       final kritikRows = await db.rawQuery(
-        'SELECT COUNT(*) as c FROM urunler WHERE stok <= CASE WHEN minimum_stok > 0 THEN minimum_stok ELSE 5 END AND aktif=1 AND is_deleted=0');
+        'SELECT COUNT(*) as c FROM urunler WHERE minimum_stok > 0 AND stok <= minimum_stok AND aktif=1 AND is_deleted=0');
       final kritikSayi = (kritikRows.first['c'] as num?)?.toInt() ?? 0;
 
       return {
@@ -117,9 +120,12 @@ class AiServisi {
       final bas = basT.toIso8601String();
       final bitT = DateTime.now();
       final bit = bitT.toIso8601String();
+      // Yenileme adayları: (a) minimum stoğuna inenler (kanonik kritik) veya
+      // (b) stoğu bitmiş AMA son 30 günde satılmış ürünler. Minimum girilmemiş,
+      // satışı olmayan ürünler aday DEĞİL (uydurma "5" varsayımı kaldırıldı).
       final rows = await db.rawQuery('''
         SELECT u.id, u.urun_adi, u.stok,
-          CASE WHEN u.minimum_stok > 0 THEN u.minimum_stok ELSE 5 END as min_stok,
+          u.minimum_stok as min_stok,
           COALESCE(s.satis_adet, 0) as son30gun_satis
         FROM urunler u
         LEFT JOIN (
@@ -130,22 +136,23 @@ class AiServisi {
           GROUP BY sk.urun_id
         ) s ON s.urun_id = u.id
         WHERE u.aktif=1 AND u.is_deleted=0
-          AND u.stok <= CASE WHEN u.minimum_stok > 0 THEN u.minimum_stok ELSE 5 END
+          AND ( (u.minimum_stok > 0 AND u.stok <= u.minimum_stok)
+                OR (u.stok <= 0 AND COALESCE(s.satis_adet, 0) > 0) )
         ORDER BY u.stok ASC LIMIT 20
       ''', [bas, bit]);
       return rows.map((r) {
         final stok    = (r['stok'] as num?)?.toDouble() ?? 0;
-        final minStok = (r['min_stok'] as num?)?.toDouble() ?? 5;
+        final minStok = (r['min_stok'] as num?)?.toDouble() ?? 0;
         final satis30 = (r['son30gun_satis'] as num?)?.toDouble() ?? 0;
-        final oneri   = satis30 > 0 ? (satis30 * 1.5).ceil().toDouble() : (minStok * 3);
+        final oneri   = satis30 > 0 ? (satis30 * 1.5).ceil().toDouble() : (minStok > 0 ? minStok * 3 : 0.0);
         return {
           'urun_adi':       r['urun_adi'],
           'stok':           stok,
           'minimum_stok':   minStok,
           'son30gun_satis': satis30,
           'oneri_miktar':   oneri,
-          'acil':           stok == 0,
-          'neden':          stok == 0 ? 'Stok tukendi!' : 'Kritik stok',
+          'acil':           stok <= 0,
+          'neden':          stok <= 0 ? 'Stok tukendi!' : 'Kritik stok',
         };
       }).toList();
     } catch (e, st) { LogServisi().hata('AiServisi.stokOnerisi', hata: e, yigin: st); return []; }
@@ -225,7 +232,7 @@ class AiServisi {
       final db   = await Veritabani().db;
       // cari_hareket'ten güncel bakiyeyi hesapla
       final rows = await db.rawQuery('''
-        SELECT c.id, c.unvan, c.cari_tipi,
+        SELECT c.id, c.unvan, c.cari_tipi, COALESCE(c.limit_tutari, 0) as limit_tutari,
                COALESCE(SUM(ch.borc) - SUM(ch.alacak), c.bakiye, 0) as gercek_bakiye,
                COUNT(ch.id) as hareket_sayisi,
                MAX(ch.tarih) as son_hareket
@@ -261,13 +268,15 @@ class AiServisi {
       }
       return rows.map((r) {
         final bak = (r['gercek_bakiye'] as num?)?.toDouble() ?? 0;
+        final limit = (r['limit_tutari'] as num?)?.toDouble() ?? 0;
         return {
           'id':             r['id'],
           'unvan':          r['unvan'],
           'cari_tipi':      r['cari_tipi'],
           'bakiye':         bak,
-          'limit_tutari':   0.0,
-          'limit_doluluk':  0.0,
+          // Gerçek kredi limiti (önceden hep 0 yazılıyordu → "Limit: ₺0,00 %0").
+          'limit_tutari':   limit,
+          'limit_doluluk':  limit > 0 ? bak / limit * 100 : 0.0,
           'risk':           bak > 5000 ? 'Yuksek' : bak > 1000 ? 'Orta' : 'Dusuk',
           'hareketSayisi':  r['hareket_sayisi'],
           'sonHareket':     r['son_hareket'],

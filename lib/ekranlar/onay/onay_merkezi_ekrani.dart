@@ -18,6 +18,12 @@ final _onayTalepleriProvider =
     FutureProvider.autoDispose<List<Map<String, dynamic>>>(
         (ref) => OnayMerkeziServisi().listele());
 
+/// Onay kartındaki tutar metni. Fiyat değişimi kayıtlarında 'tutar' bir
+/// YÜZDEDİR (%97.904); para gibi "₺97.903,94" yazmak yanıltıyordu (telefon
+/// turu, 2026-12-01). Diğer türlerde (yüksek gider vb.) para biçimi.
+String onayTutarMetni(String tur, double tutar) =>
+    tur == 'fiyat_degisimi' ? '%${ParaUtils.formatlaK(tutar)}' : ParaUtils.formatla(tutar);
+
 class OnayMerkeziEkrani extends ConsumerWidget {
   const OnayMerkeziEkrani({super.key});
 
@@ -81,7 +87,7 @@ class OnayMerkeziEkrani extends ConsumerWidget {
                       if (s['kullanici_adi'] != null) s['kullanici_adi'] as String,
                       if (tarih != null) fmt.format(tarih),
                     ].join(' · '),
-                    deger: tutar != null ? ParaUtils.formatla(tutar) : null,
+                    deger: tutar == null ? null : onayTutarMetni(tur, tutar),
                     etiketler: [
                       TsBadge(metin: _turEtiket(tur), tur: _turBadgeTuru(tur)),
                       if (gorulduMu) const TsBadge(metin: 'Görüldü'),

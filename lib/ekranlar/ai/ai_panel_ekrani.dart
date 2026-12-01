@@ -207,7 +207,7 @@ class _StokTab extends StatelessWidget {
                 color: acil ? TsRenk.hata : TsRenk.uyari),
             title: Text(r['urun_adi'] as String? ?? '', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
             subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Mevcut: $stok | Min: $minStok | 30g Satış: ${(r['son30gun_satis'] as num?)?.toStringAsFixed(0) ?? 0}', style: const TextStyle(fontSize: 11)),
+              Text('Mevcut: ${ParaUtils.miktarFormatla(stok)} | Min: ${minStok > 0 ? ParaUtils.miktarFormatla(minStok) : '—'} | 30g Satış: ${(r['son30gun_satis'] as num?)?.toStringAsFixed(0) ?? 0}', style: const TextStyle(fontSize: 11)),
               LinearProgressIndicator(
                 value: minStok > 0 ? (stok / minStok).clamp(0.0, 1.0) : 0,
                 backgroundColor: TsRenk.ayirac(context),
@@ -281,7 +281,7 @@ class _CariRiskTab extends StatelessWidget {
       ]));
     }
     return ListView(padding: const EdgeInsets.all(16), children: [
-      _SectionTitle('Limit Riski Olan Cariler (${riskler.length})', Icons.warning),
+      _SectionTitle('Açık Bakiyeli Cariler (${riskler.length})', Icons.warning),
       ...riskler.map((r) {
         final bakiye = (r['bakiye'] as num?)?.toDouble() ?? 0;
         final limit = (r['limit_tutari'] as num?)?.toDouble() ?? 0;
@@ -297,16 +297,18 @@ class _CariRiskTab extends StatelessWidget {
                 color: doluluk >= 100 ? TsRenk.hata : TsRenk.uyari),
             title: Text(r['unvan'] as String? ?? '', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
             subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Bakiye: ${ParaUtils.formatla(bakiye)} | Limit: ${ParaUtils.formatla(limit)}', style: const TextStyle(fontSize: 11)),
-              LinearProgressIndicator(
+              Text('Bakiye: ${ParaUtils.formatla(bakiye)} | Limit: ${limit > 0 ? ParaUtils.formatla(limit) : 'tanımsız'}', style: const TextStyle(fontSize: 11)),
+              if (limit > 0) LinearProgressIndicator(
                 value: (doluluk / 100).clamp(0.0, 1.0),
                 backgroundColor: TsRenk.ayirac(context),
                 valueColor: AlwaysStoppedAnimation<Color>(doluluk >= 100 ? TsRenk.hata : TsRenk.uyari),
               ),
             ]),
-            trailing: Text('%${doluluk.toStringAsFixed(0)}',
-                style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16,
-                    color: doluluk >= 100 ? TsRenk.hata : TsRenk.uyari)),
+            trailing: limit > 0
+                ? Text('%${doluluk.toStringAsFixed(0)}',
+                    style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16,
+                        color: doluluk >= 100 ? TsRenk.hata : TsRenk.uyari))
+                : null,
             onTap: () => context.push('/cari/detay/${r['id']}'),
           )),
         );

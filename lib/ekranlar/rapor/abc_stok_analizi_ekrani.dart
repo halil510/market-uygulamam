@@ -87,21 +87,24 @@ class _AbcStokAnaliziEkraniState extends ConsumerState<AbcStokAnaliziEkrani> {
                     Row(children: [
                       Expanded(
                           child: TsKart.istatistik(
-                              baslik: 'A Sınıfı (%0-80 ciro)',
+                              baslik: 'A Sınıfı',
+                              altDeger: '%0-80 ciro',
                               deger: '$aSayisi ürün',
                               ikon: const Icon(Icons.star_outline),
                               vurguRenk: TsRenk.basarili)),
                       const SizedBox(width: TsBosluk.sm),
                       Expanded(
                           child: TsKart.istatistik(
-                              baslik: 'B Sınıfı (%80-95)',
+                              baslik: 'B Sınıfı',
+                              altDeger: '%80-95 ciro',
                               deger: '$bSayisi ürün',
                               ikon: const Icon(Icons.star_half_outlined),
                               vurguRenk: TsRenk.uyari)),
                       const SizedBox(width: TsBosluk.sm),
                       Expanded(
                           child: TsKart.istatistik(
-                              baslik: 'C Sınıfı (%95-100)',
+                              baslik: 'C Sınıfı',
+                              altDeger: '%95-100 ciro',
                               deger: '$cSayisi ürün',
                               ikon: const Icon(Icons.star_border_outlined),
                               vurguRenk: TsRenk.notr)),

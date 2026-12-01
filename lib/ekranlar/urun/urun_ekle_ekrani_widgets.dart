@@ -21,8 +21,11 @@ extension _UrunEkleWidgetExt on _UrunEkleEkraniState {
       TextFormField(
         controller: _c['barkod'],
         onChanged: (_) => setState(() {}),
+        // Kayıt "Barkod zorunludur" diye reddediliyordu ama alan işaretsizdi
+        // ve yalnız geçici bir uyarı çıkıyordu (telefon, 2026-12-01).
+        validator: (v) => (v == null || v.trim().isEmpty) ? 'Zorunlu alan' : null,
         decoration: InputDecoration(
-          labelText: 'Barkod',
+          labelText: 'Barkod *',
           border: const OutlineInputBorder(),
           isDense: true,
           suffixIcon: IconButton(

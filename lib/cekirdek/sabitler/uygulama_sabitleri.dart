@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 
 class UygSabitler {
   static const String uygulamaAdi = 'BarkoPro';
-  static const String versiyon = '2.3.18';
+  static const String versiyon = '2.3.19';
   static const int dbVersiyon = 83; // v83: faturalar.alici_unvan/alici_vergi_no/alici_vergi_dairesi/alici_adres/alici_mukellef_durumu — fatura kesildiği andaki alıcı anlık görüntüsü (2026-11-28). v82: trg_cari_hareket_bakiye kuruşa yuvarlar (ROUND, 2026-11-06). v81: tedarikci_iadeler + tedarikci_iade_kalem (tedarikçiye mal iadesi — 2026-10-07). v80: iade_kalem.iskonto_oran/iskonto_tutar (iade indirimi artık kaydedilir ve senkronlanır — 2026-10-07). v79: eski sürümden kalan 4 trigger temizlendi + trg_fiyat_gecmis eşitlendi (2026-09-29). v78: merkezi fatura seri/blok yönetimi için yerel önbellek tabloları (yerel_terminal, yerel_fatura_blok) — bkz. CENTRAL_DOCUMENT_NUMBERING_DEEP_AUDIT.md (2026-09-23)
   static const int maxHataliGiris = 5;
   static const int kilitSureSaniye = 30;

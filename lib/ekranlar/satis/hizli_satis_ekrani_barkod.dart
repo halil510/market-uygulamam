@@ -33,7 +33,8 @@ extension _HizliSatisBarkodExt on _HizliSatisEkraniState {
   // exception" olarak) düşüyordu. Hata kullanıcıya zaten kamera panelinin
   // hata ekranından gösterilir.
   void _scanBaslat() {
-    unawaited(kameraBaslat(_scanCtrl, yer: 'hızlı satış'));
+    unawaited(kameraBaslat(_scanCtrl,
+        yer: 'hızlı satış', halaIsteniyor: () => mounted && _kameraAcik));
   }
 
   void _scanDurdur() {

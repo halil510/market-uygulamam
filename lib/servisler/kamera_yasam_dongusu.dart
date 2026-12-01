@@ -28,10 +28,47 @@ import 'log_servisi.dart';
 /// yalnız senkron hataları yakalar; izin yok / kamera meşgul gibi asenkron
 /// hatalar yakalanmadan düşerdi. Hata kullanıcıya MobileScanner'ın
 /// errorBuilder'ı ile zaten gösterilir; burada yalnız kayda yazılır.
-Future<void> kameraBaslat(MobileScannerController ctrl, {String yer = ''}) async {
+///
+/// Yarış koruması (telefon logu 2026-12-01 13:33: aynı anda KRİTİK
+/// UnhandledAsyncError + "Kamera başlatılamadı (hızlı satış)", ikisi de
+/// `controllerInitializing`):
+///  * MobileScanner widget'ı (autoStart) bu çağrıyla AYNI karede yeniden
+///    kurulabilir; iki start() çakışırsa widget'ın initState'indeki çağrı
+///    yakalanamaz. Bu yüzden bir kare beklenir; widget bu arada başlattıysa
+///    (isStarting/isRunning) start() çağrılmaz.
+///  * Aynı controller için eşzamanlı çağrılar tek start()'a indirilir.
+///  * Beklerken ekran kamerayı artık istemiyorsa (`halaIsteniyor` false:
+///    panel kapandı, diyalog açıldı, ekran kapandı) hiç başlatılmaz.
+Future<void> kameraBaslat(
+  MobileScannerController ctrl, {
+  String yer = '',
+  bool Function()? halaIsteniyor,
+}) {
+  final bekleyen = _bekleyenBaslatmalar[ctrl];
+  if (bekleyen != null) return bekleyen;
+  final gorev = _kameraBaslatTek(ctrl, yer, halaIsteniyor);
+  _bekleyenBaslatmalar[ctrl] = gorev;
+  return gorev.whenComplete(() => _bekleyenBaslatmalar[ctrl] = null);
+}
+
+final Expando<Future<void>> _bekleyenBaslatmalar = Expando<Future<void>>('kameraBaslat');
+
+Future<void> _kameraBaslatTek(
+  MobileScannerController ctrl,
+  String yer,
+  bool Function()? halaIsteniyor,
+) async {
   try {
+    await WidgetsBinding.instance.endOfFrame;
+    if (halaIsteniyor != null && !halaIsteniyor()) return;
+    final durum = ctrl.value;
+    if (durum.isStarting || durum.isRunning) return;
     await ctrl.start();
   } catch (e) {
+    // Widget aynı anda başlattıysa ikinci start() bu hatayı verir; zararsız.
+    if (e is MobileScannerException && e.errorCode == MobileScannerErrorCode.controllerInitializing) {
+      return;
+    }
     LogServisi().uyari('Kamera başlatılamadı${yer.isEmpty ? '' : ' ($yer)'}', hata: e);
   }
 }
@@ -84,7 +121,7 @@ mixin KameraYasamDongusu<T extends StatefulWidget>
       case AppLifecycleState.paused:
         return;
       case AppLifecycleState.resumed:
-        if (kameraCalismali) unawaited(kameraBaslat(ctrl, yer: 'öne gelince'));
+        if (kameraCalismali) unawaited(kameraBaslat(ctrl, yer: 'öne gelince', halaIsteniyor: () => mounted && kameraCalismali));
       case AppLifecycleState.inactive:
         unawaited(kameraDurdur(ctrl, yer: 'arka plana geçerken'));
     }

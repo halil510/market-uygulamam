@@ -430,6 +430,51 @@ class KasaDeposu {
     }
   }
 
+  /// Veri Sağlığı "Satış-Kasa" onarımı: buluttan çekilirken satış yerelde
+  /// henüz çözülemediği için 'referans_id'si BOŞ eklenmiş kasa hareketlerini
+  /// satışına yeniden bağlar. Eşleşme: kasa açıklamasının satışın fiş
+  /// numarasını içermesi + 'satis' türü; yalnız kasa karşılığı HİÇ olmayan
+  /// (nakit/kart/karma) satışlar için. Bakiyeye dokunmaz, yalnız referansı yazar.
+  Future<int> satisReferansOnar() async {
+    try {
+      final db = await _d;
+      final now = DateTime.now().toIso8601String();
+      var onarilan = 0;
+      await db.transaction((txn) async {
+        final eslesmeler = await txn.rawQuery('''
+          SELECT k.id AS kasa_id, s.id AS satis_id
+          FROM kasa_hareketleri k
+          JOIN satislar s ON s.is_deleted = 0 AND s.odeme_yontemi != 'Cari'
+            AND s.odenen_tutar > 0.005 AND s.fis_no IS NOT NULL AND s.fis_no != ''
+            AND instr(k.aciklama, s.fis_no) > 0
+          WHERE k.referans_id IS NULL AND k.referans_turu = 'satis'
+            AND k.deleted_at IS NULL
+            AND NOT EXISTS (
+              SELECT 1 FROM kasa_hareketleri k2
+              WHERE k2.referans_id = s.id AND k2.referans_turu = 'satis'
+                AND k2.deleted_at IS NULL)
+        ''');
+        for (final e in eslesmeler) {
+          await txn.update(
+              'kasa_hareketleri', {'referans_id': e['satis_id'], 'last_updated': now},
+              where: 'id = ?', whereArgs: [e['kasa_id']]);
+          final satir = await txn.query('kasa_hareketleri',
+              where: 'id = ?', whereArgs: [e['kasa_id']], limit: 1);
+          if (satir.isNotEmpty) {
+            await SyncKuyrukYazici.ekleTxn(txn,
+                tablo: 'kasa_hareketleri',
+                veri: Map<String, dynamic>.from(satir.first));
+          }
+          onarilan++;
+        }
+      });
+      return onarilan;
+    } catch (e, st) {
+      LogServisi().hata('Kasa.satisReferansOnar', hata: e, yigin: st);
+      rethrow;
+    }
+  }
+
   /// Senkron sonrası: 'bakiye_sonrasi' zinciri hareketlerden yeniden
   /// hesaplanır, last_updated ilerletilmez ve buluta gönderilmez.
   ///

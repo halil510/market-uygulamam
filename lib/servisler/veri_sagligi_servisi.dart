@@ -342,7 +342,10 @@ class VeriSagligiServisi {
             ? 'Her nakit/kart/karma satışın kasa karşılığı var.'
             : '$sayi satışın (nakit/kart/karma) kasa hareketi eksik'
                 '${fisler.isEmpty ? '.' : ': $fisler'}',
-        sayi: sayi);
+        sayi: sayi,
+        duzelt: sayi > 0 ? () => KasaDeposu().satisReferansOnar() : null,
+        duzeltAciklama: 'Kasa hareketi var ama satışına bağlantısı kopmuşsa '
+            '(açıklamadaki fiş numarasından) yeniden bağlanır.');
   }
 
   // ── Satış-Stok tutarlılığı ──────────────────────────────────────────

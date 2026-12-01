@@ -317,6 +317,10 @@ class KolonHaritalama {
     }),
   };
 
+  /// [kolon], [tablo]nun polimorfik referans sütunu mu (ör. kasa_hareketleri.referans_id)?
+  static bool polimorfikKolonMu(String tablo, String kolon) =>
+      polimorfikFkHaritasi[tablo]?.kolon == kolon;
+
   /// Bu SATIR için geçerli FK haritası: sabit FK'lar + satırın tür
   /// değerine göre çözülen polimorfik referans.
   static Map<String, String>? satirFkHaritasi(String tablo, Map<String, dynamic> satir) {

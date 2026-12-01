@@ -46,4 +46,18 @@ void main() {
     ]);
     expect(sonuc[2], 0.3);
   });
+
+  test("bayi hareket tipleri ('Toptan Satış', '(Sipariş)') eşleşir, iade karışmaz", () {
+    // Gerçek bayi verisi (2026-12-01): 150, 600, tahsilat 250, 80 → 580.
+    final sonuc = satisSonrasiBakiyeler([
+      h(1, 'Toptan Satış (Sipariş)', 150, 0, fisId: 432),
+      h(2, 'Toptan Satış', 600, 0, fisId: 433),
+      h(3, 'Tahsilat', 0, 250),
+      h(4, 'Satış İadesi', 0, 30, fisId: 432), // iade id'si satış 432 ile çakışsa da atlanır
+      h(5, 'Toptan Satış (Sipariş)', 80, 0, fisId: 464),
+    ]);
+    expect(sonuc[432], 150, reason: 'iade hareketi satış bakiyesini ezmemeli');
+    expect(sonuc[433], 750);
+    expect(sonuc[464], 550);
+  });
 }

@@ -170,11 +170,22 @@ class _SatisKameraPaneliState extends State<SatisKameraPaneli>
     }
   }
 
+  bool _yenidenDeneniyor = false;
+
   Future<void> _yenidenDene() async {
+    // Guard ilk await'ten ÖNCE (CLAUDE.md §5.6). Kamera zaten başlıyor/çalışıyorsa
+    // (izin penceresi açıkken basış dahil) tekrar start() controllerInitializing
+    // hatası verir → hiçbir şey yapma.
+    if (_yenidenDeneniyor) return;
+    final durum = widget.controller.value;
+    if (durum.isStarting || durum.isRunning) return;
+    _yenidenDeneniyor = true;
     try {
       await widget.controller.start();
     } catch (e) {
       LogServisi().uyari('Kamera yeniden başlatılamadı (satış paneli)', hata: e);
+    } finally {
+      _yenidenDeneniyor = false;
     }
   }
 
@@ -199,6 +210,12 @@ class _SatisKameraPaneliState extends State<SatisKameraPaneli>
           );
           final cerceveRenk = _basari ? Colors.greenAccent : Colors.white70;
 
+          // Kamera hatasında (izin yok vb.) tarama çerçevesi, lazer, zoom ve
+          // ışık gizlenir; yoksa hata mesajı ve butonlarının üstüne biniyordu.
+          return ValueListenableBuilder<MobileScannerState>(
+              valueListenable: widget.controller,
+              builder: (context, kameraDurumu, _) {
+          final hata = kameraDurumu.error != null;
           return Stack(children: [
             // Kamera (+ iki parmakla zoom)
             Positioned.fill(
@@ -217,6 +234,7 @@ class _SatisKameraPaneliState extends State<SatisKameraPaneli>
                 ),
               ),
             ),
+            if (!hata) ...[
             // Çerçeve dışını karart
             Positioned.fill(
               child: IgnorePointer(
@@ -346,11 +364,13 @@ class _SatisKameraPaneliState extends State<SatisKameraPaneli>
                 ),
               ]),
             ),
+            ],
             // Işık + kapat (sağ üst)
             Positioned(
               top: 8,
               right: 8,
               child: Row(mainAxisSize: MainAxisSize.min, children: [
+                if (!hata) ...[
                 ValueListenableBuilder<MobileScannerState>(
                   valueListenable: widget.controller,
                   builder: (_, durum, _) {
@@ -366,12 +386,14 @@ class _SatisKameraPaneliState extends State<SatisKameraPaneli>
                   },
                 ),
                 const SizedBox(width: 6),
+                ],
                 _KontrolButon(Icons.close, widget.onKapat,
                     const Color(0xD9C62828),
                     tooltip: 'Kapat'),
               ]),
             ),
             // Alt bilgi: son okunan kod veya ipucu
+            if (!hata)
             Positioned(
               bottom: 8,
               left: 12,
@@ -413,6 +435,7 @@ class _SatisKameraPaneliState extends State<SatisKameraPaneli>
               ),
             ),
           ]);
+              });
         }),
       ),
     );
@@ -442,8 +465,12 @@ class _SatisKameraPaneliState extends State<SatisKameraPaneli>
               alignment: WrapAlignment.center,
               children: [
                 if (izinYok)
-                  FilledButton.tonal(
+                  // Koyu zeminde okunur: açık arka plan + koyu yazı.
+                  FilledButton(
                     onPressed: () => openAppSettings(),
+                    style: FilledButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        foregroundColor: Colors.black87),
                     child: const Text('Ayarları Aç'),
                   ),
                 OutlinedButton(
@@ -455,7 +482,7 @@ class _SatisKameraPaneliState extends State<SatisKameraPaneli>
                 TextButton(
                   onPressed: widget.onKapat,
                   style:
-                      TextButton.styleFrom(foregroundColor: Colors.white54),
+                      TextButton.styleFrom(foregroundColor: Colors.white70),
                   child: const Text('Kapat'),
                 ),
               ],

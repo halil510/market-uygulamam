@@ -88,10 +88,13 @@ extension _DashboardAppBarExt on _DashboardEkraniState {
                     // çakışıyordu).
                     Flexible(
                       child: Padding(
-                      padding: const EdgeInsets.only(right: 150),
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      // Eylem ikonları (ara/bildirim/yenile/çıkış) sağdan ~176 dp
+                      // yer kaplar. Eskiden 150'ydi: şube çipi arama ikonunun
+                      // altında kalıyordu.
+                      padding: const EdgeInsets.only(right: 176),
+                      // Kaydırma yerine şube çipi Flexible: sığmazsa sert
+                      // kesilmek yerine "…" ile kısalır.
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
                           // Tüm Uygulamalar butonu
                           GestureDetector(
                             onTap: () => setState(() {
@@ -133,7 +136,7 @@ extension _DashboardAppBarExt on _DashboardEkraniState {
                           const SizedBox(width: 8),
                           // Aktif Şube göstergesi — kilitli değilse tıklanınca
                           // şube değiştirme seçeneği sunuyor.
-                          AnimatedBuilder(
+                          Flexible(child: AnimatedBuilder(
                             animation: AktifSubeServisi(),
                             builder: (context, _) => GestureDetector(
                               onTap: AktifSubeServisi().kilitliMi
@@ -155,9 +158,7 @@ extension _DashboardAppBarExt on _DashboardEkraniState {
                                       const Icon(Icons.store_outlined,
                                           size: 14, color: Colors.white),
                                       const SizedBox(width: 4),
-                                      ConstrainedBox(
-                                        constraints:
-                                            const BoxConstraints(maxWidth: 72),
+                                      Flexible(
                                         child: Text(AktifSubeServisi().subeAdi,
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
@@ -174,14 +175,13 @@ extension _DashboardAppBarExt on _DashboardEkraniState {
                                     ]),
                               ),
                             ),
-                          ),
+                          )),
                           // 🔴 DÜZELTME (kullanıcı isteği): "Yazıcı Bağlı/
                           // Yazıcı Yok" rozeti kaldırıldı — diğer rozetlerle
                           // (Tümü/Şube) üst üste binip görsel karmaşa
                           // yaratıyordu. Yazıcı durumu zaten Ayarlar >
                           // Yazıcı Ayarları ekranından görülüp yönetilebiliyor.
                         ]),
-                      ),
                       ),
                     ),
                   ]),

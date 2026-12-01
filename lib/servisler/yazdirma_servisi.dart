@@ -522,7 +522,7 @@ class YazdirmaServisi {
       if (kDebugMode) debugPrint('WiFi yazıcı bağlandı: $ip:$port');
       return true;
     } catch (e, st) {
-      LogServisi().hata('WiFi bağlantı hatası', hata: e, yigin: st);
+      LogServisi().hata('Ağ yazıcısına bağlanılamadı ($ip:$port) — yazıcı kapalı/ulaşılamıyor olabilir', hata: e, yigin: st);
       rethrow;
     }
   }

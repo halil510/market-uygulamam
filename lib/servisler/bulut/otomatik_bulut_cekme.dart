@@ -27,6 +27,10 @@ import 'bulut_manager.dart';
 import 'supabase_ayarlari.dart';
 import 'supabase_oturum.dart';
 
+/// Ardışık [n]. çekme hatası günlüğe yazılsın mı? (bkz. simdiCek)
+@visibleForTesting
+bool ardisikHataLoglansinMi(int n) => n == 1 || n == 3 || n == 10 || (n > 10 && n % 20 == 0);
+
 class OtomatikBulutCekme with WidgetsBindingObserver {
   static final OtomatikBulutCekme _instance = OtomatikBulutCekme._();
   factory OtomatikBulutCekme() => _instance;
@@ -125,8 +129,12 @@ class OtomatikBulutCekme with WidgetsBindingObserver {
       final sonuc = await SupabaseSyncServisi.yerelBuluttanAl();
       if (!sonuc.basarili) {
         _ardisikHata++;
-        LogServisi().uyari('OtomatikBulutCekme: otomatik çekme hatası ($_ardisikHata. kez)',
-            ek: sonuc.hatalar.take(2).join(' | '));
+        // Geçici kesintide her denemede uyarı yazmak günlüğü doldurup asıl
+        // hataları gizliyordu: 1., 3., 10. ve sonra her 20. ardışık hatada yaz.
+        if (ardisikHataLoglansinMi(_ardisikHata)) {
+          LogServisi().uyari('OtomatikBulutCekme: otomatik çekme hatası ($_ardisikHata. kez)',
+              ek: sonuc.hatalar.take(2).join(' | '));
+        }
         return 0;
       }
       _ardisikHata = 0;

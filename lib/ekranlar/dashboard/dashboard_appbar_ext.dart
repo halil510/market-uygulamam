@@ -13,6 +13,29 @@
 part of 'dashboard_ekrani.dart';
 
 extension _DashboardAppBarExt on _DashboardEkraniState {
+  // Senkron ikonuyla aynı boyutta/stilde (8 iç boşluk, 22 ikon) mikrofon butonu.
+  Widget _asistanButonu() {
+    return GestureDetector(
+      onTap: () =>
+          context.push('/ai', extra: const {'sohbet': true, 'dinle': true}),
+      behavior: HitTestBehavior.opaque,
+      child: Tooltip(
+        message: 'Barkopro: asistana sor / komut ver',
+        child: Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: Colors.white.withAlpha(28),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(
+              Platform.isWindows ? Icons.smart_toy_outlined : Icons.mic,
+              size: 22,
+              color: Colors.white),
+        ),
+      ),
+    );
+  }
+
   // ── Modern AppBar ──────────────────────────────────────────────────────────
   Widget _modernAppBar() {
     final saatTarih =
@@ -27,7 +50,8 @@ extension _DashboardAppBarExt on _DashboardEkraniState {
         : 0;
 
     return SliverAppBar(
-      expandedHeight: 150,
+      // "N masa dolu" rozeti görünürse ek satır için yer bırak.
+      expandedHeight: (masaModu && masaDoluSayisi > 0) ? 150 : 132,
       pinned: true,
       elevation: 0,
       foregroundColor: Colors.white,
@@ -198,6 +222,11 @@ extension _DashboardAppBarExt on _DashboardEkraniState {
                     // (araya boşluk: kullanıcı "çok yakın, basılmıyor"
                     // dediği için 10→16)
                     const SyncMiniButon(),
+                    const SizedBox(width: 10),
+                    // "Barkopro" asistanı: basınca AI sohbeti açılır ve
+                    // mikrofon dinlemeye başlar (Windows'ta yazmaya hazır).
+                    // İşlemler yine onay kartıyla yapılır.
+                    _asistanButonu(),
                   ]),
                   if (masaModu && masaDoluSayisi > 0)
                     Padding(

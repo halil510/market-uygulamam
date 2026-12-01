@@ -341,7 +341,7 @@ class _FisDetayEkraniState extends ConsumerState<FisDetayEkrani> {
                             style: pw.TextStyle(font: font, fontSize: 8))),
                     pw.Padding(
                         padding: const pw.EdgeInsets.all(4),
-                        child: pw.Text(m.toStringAsFixed(m % 1 == 0 ? 0 : 3),
+                        child: pw.Text(ParaUtils.miktarFormatla(m),
                             style: pw.TextStyle(font: font, fontSize: 8))),
                     pw.Padding(
                         padding: const pw.EdgeInsets.all(4),

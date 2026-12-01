@@ -189,4 +189,19 @@ void main() {
       expect(ParaUtils.karOrani(-5, 50), 0.0);
     });
   });
+
+  group('ParaUtils.miktarFormatla — belgelerde Türkçe okunur miktar', () {
+    test('tam sayı ondalıksız, küsurat virgülle ve sondaki sıfırsız', () {
+      expect(ParaUtils.miktarFormatla(2), '2');
+      expect(ParaUtils.miktarFormatla(1.6), '1,6', reason: '"1.600" bin altı yüz gibi okunuyordu');
+      expect(ParaUtils.miktarFormatla(0.15), '0,15');
+      expect(ParaUtils.miktarFormatla(0.125), '0,125');
+    });
+    test('en çok 3 ondalık, negatif ve sıfır', () {
+      expect(ParaUtils.miktarFormatla(1.23456), '1,235');
+      expect(ParaUtils.miktarFormatla(-12), '-12');
+      expect(ParaUtils.miktarFormatla(-0.0001), '0');
+      expect(ParaUtils.miktarFormatla(0), '0');
+    });
+  });
 }

@@ -75,6 +75,11 @@ class _CariDetayPaneliState extends State<_CariDetayPaneli> with SingleTickerPro
   final _adresDepo = CariAdresDeposu();
 
   List<SatisModel> _satislar = [];
+  // Satıştan sonraki bakiye (satış id → bakiye) ve güncel cari: panel yenilenince
+  // açılıştaki bayat bakiye değil, DB'deki gerçek değer gösterilir.
+  Map<int, double> _satisBakiyeleri = const {};
+  CariModel? _tazeCari;
+  double get _bakiye => _tazeCari?.bakiye ?? widget.cari.bakiye;
   List<FaturaModel> _faturalar = [];
   List<CariHareketModel> _tahsilatlar = [];
   List<Map<String, dynamic>> _irsaliyeler = [];
@@ -147,6 +152,9 @@ class _CariDetayPaneliState extends State<_CariDetayPaneli> with SingleTickerPro
             ? Future<FiyatGrubuModel?>.value()
             : ToptanFiyatDeposu().grupGetir(grupId),
       ).wait;
+      // Kayıt .wait en çok 9 eleman destekler; bakiye sorguları ayrı beklenir.
+      final satisBakiyeleri = await _cariDepo.satisSonrasiBakiyelerGetir(cariId);
+      final tazeCari = await _cariDepo.idileGetir(cariId);
       if (!mounted) return;
       setState(() {
         _satislar = satislar;
@@ -158,6 +166,8 @@ class _CariDetayPaneliState extends State<_CariDetayPaneli> with SingleTickerPro
         _aylikSatis = aylikSatis;
         _enCokAlinanlar = enCokAlinanlar;
         _fiyatGrubu = grup;
+        _satisBakiyeleri = satisBakiyeleri;
+        _tazeCari = tazeCari;
         _yukleniyor = false;
       });
     } catch (e) {
@@ -389,7 +399,7 @@ class _CariDetayPaneliState extends State<_CariDetayPaneli> with SingleTickerPro
 
   @override
   Widget build(BuildContext context) {
-    final limitAsimi = widget.cari.limitTutari > 0 && widget.cari.bakiye > widget.cari.limitTutari;
+    final limitAsimi = widget.cari.limitTutari > 0 && _bakiye > widget.cari.limitTutari;
     return Scaffold(
       backgroundColor: context.scaffoldBg,
       appBar: TsAppBar(
@@ -435,7 +445,7 @@ class _CariDetayPaneliState extends State<_CariDetayPaneli> with SingleTickerPro
                 const SizedBox(width: 4),
               ],
               const Text('Bakiye: ', style: TextStyle(color: Colors.white70, fontSize: 12)),
-              Text(ParaUtils.formatla(widget.cari.bakiye),
+              Text(ParaUtils.formatla(_bakiye),
                   style: TextStyle(color: limitAsimi ? Colors.orangeAccent : Colors.white,
                       fontSize: 15, fontWeight: FontWeight.w800)),
             ]),

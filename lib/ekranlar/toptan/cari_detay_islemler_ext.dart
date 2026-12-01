@@ -133,12 +133,9 @@ extension _CariDetayIslemlerExt on _CariDetayPaneliState {
   // ══════════════════ SATIŞLAR (Cari Ekstre) ══════════════════
   Widget _satislarSekmesi() {
     if (_satislar.isEmpty) return Center(child: Text('Henüz satış yok', style: TextStyle(color: context.textHint)));
-    double bakiyeIz = widget.cari.bakiye;
-    final bakiyeler = <double>[];
-    for (final s in _satislar) {
-      bakiyeler.add(bakiyeIz);
-      bakiyeIz -= s.genelToplam;
-    }
+    // Satıştan sonraki bakiye: tüm cari hareketlerinden (tahsilat/iade dahil)
+    // hesaplanır; hareketi olmayan satış (ör. peşin) için null → '—'.
+    final bakiyeler = <double?>[for (final s in _satislar) _satisBakiyeleri[s.id]];
     return Column(children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
@@ -199,8 +196,8 @@ extension _CariDetayIslemlerExt on _CariDetayPaneliState {
                       _ekstreHucre(DateFormat('dd.MM.yy\nHH:mm').format(s.tarih), flex: 3),
                       _ekstreHucre(s.fisNo ?? '—', flex: 3, sonuk: true),
                       _ekstreHucre(ParaUtils.formatla(s.genelToplam), flex: 3, sagaYasla: true, kalin: true),
-                      _ekstreHucre(ParaUtils.formatla(bakiyeler[i]), flex: 3, sagaYasla: true,
-                          renk: bakiyeler[i] > 0 ? TsRenk.hata : TsRenk.basarili),
+                      _ekstreHucre(bakiyeler[i] == null ? '—' : ParaUtils.formatla(bakiyeler[i]!), flex: 3, sagaYasla: true,
+                          renk: (bakiyeler[i] ?? 0) > 0 ? TsRenk.hata : TsRenk.basarili),
                       IconButton(
                         icon: const Icon(Icons.print_outlined, size: 18),
                         color: AppRenkler.primary,

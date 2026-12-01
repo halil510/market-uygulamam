@@ -5,6 +5,7 @@
 //   3. Arama geliştirildi
 //   4. Çift sil metodu düzeltildi
 //   5. KRİTİK: hareketEkle içinde bakiye güncelleme EKLENDİ
+import '../cekirdek/utils/cari_ekstre_utils.dart';
 import 'package:sqflite/sqflite.dart';
 import '../cekirdek/utils/metin_arama.dart';
 import 'package:uuid/uuid.dart';
@@ -575,6 +576,19 @@ class CariDeposu {
       LogServisi().hata('Cari.bakiyeUyumsuzlukSayisi', hata: e, yigin: st);
       rethrow; // 0 dönmek Veri Sağlığı'nda sahte "uyumlu" gösteriyordu
     }
+  }
+
+  /// Bayi/cari ekstresi için: her SATIŞ hareketinden sonraki yürüyen bakiye
+  /// (satış id → bakiye). Tüm hareketlerden (tahsilat/iade dahil) hesaplanır;
+  /// bkz. satisSonrasiBakiyeler.
+  Future<Map<int, double>> satisSonrasiBakiyelerGetir(int cariId) async {
+    final db = await _d;
+    final rows = await db.rawQuery(
+      'SELECT * FROM cari_hareket WHERE cari_id = ? AND is_deleted = 0 '
+      'ORDER BY datetime(tarih) ASC, id ASC',
+      [cariId],
+    );
+    return satisSonrasiBakiyeler(rows.map(CariHareketModel.fromMap));
   }
 
   Future<List<CariHareketModel>> hareketleriniGetir(int cariId,

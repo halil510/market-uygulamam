@@ -117,6 +117,9 @@ class _UrunDetayEkraniState extends ConsumerState<UrunDetayEkrani>
               labelColor: Colors.white,
               unselectedLabelColor: Colors.white70,
               indicatorColor: Colors.white,
+              // 4 sekme dar telefonda "Şube Stok" kenarda kesiliyordu.
+              isScrollable: true,
+              tabAlignment: TabAlignment.start,
               tabs: const [
                 Tab(text: 'Bilgi'), Tab(text: 'Fiyat'), Tab(text: 'Stok'), Tab(text: 'Şube Stok'),
               ],

@@ -475,9 +475,9 @@ class AiSohbetServisi {
   Future<String> _kritikStokCevap() async {
     final db   = await Veritabani().db;
     final rows = await db.rawQuery('''
-      SELECT urun_adi, stok, COALESCE(minimum_stok, 5) as min_stok
+      SELECT urun_adi, stok, minimum_stok as min_stok
       FROM urunler
-      WHERE stok <= COALESCE(minimum_stok, 5)
+      WHERE minimum_stok > 0 AND stok <= minimum_stok
         AND aktif=1 AND is_deleted=0
       ORDER BY stok ASC LIMIT 20
     ''');
@@ -830,9 +830,9 @@ class AiSohbetServisi {
   Future<String> _oneriCevap() async {
     final db   = await Veritabani().db;
     final rows = await db.rawQuery('''
-      SELECT urun_adi, stok, COALESCE(minimum_stok, 5) as min_stok
+      SELECT urun_adi, stok, minimum_stok as min_stok
       FROM urunler
-      WHERE stok <= COALESCE(minimum_stok, 5) AND aktif=1 AND is_deleted=0
+      WHERE minimum_stok > 0 AND stok <= minimum_stok AND aktif=1 AND is_deleted=0
       ORDER BY stok ASC LIMIT 15
     ''');
     if (rows.isEmpty) return '✅ Sipariş verilmesi gereken ürün yok.';

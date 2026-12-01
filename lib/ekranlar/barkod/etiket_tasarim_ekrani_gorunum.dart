@@ -111,6 +111,7 @@ extension _EtiketTasarimGorunumExt on _EtiketTasarimEkraniState {
                     style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant), maxLines: 1, overflow: TextOverflow.ellipsis),
               ]),
             ),
+            const SizedBox(width: 12), // şablon adı "Değiştir" yazısına yapışmasın
             const Text('Değiştir', style: TextStyle(fontSize: 12)),
             const Icon(Icons.chevron_right, size: 18),
           ]),

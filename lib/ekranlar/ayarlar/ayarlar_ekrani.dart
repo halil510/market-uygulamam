@@ -180,29 +180,16 @@ class _AyarlarEkraniState extends ConsumerState<AyarlarEkrani> {
   // lib/ekranlar/ayarlar/ayarlar_ekrani.dart
   // ... (üstteki kodlar aynı) ...
 
-  Future<bool> _onWillPop() async {
-    final isFirst = ModalRoute.of(context)?.isFirst ?? false;
-    if (isFirst) {
-      final exitConfirmed = await OnayDialog.goster(
-        context,
-        baslik: 'Uygulamadan Çık',
-        icerik: 'Uygulamadan çıkmak istediğinize emin misiniz?',
-        onayYazi: 'Evet, Çık',
-        onayRengi: TsRenk.hata,
-      );
-      if (exitConfirmed) exit(0);
-      return false;
-    }
-    return true;
-  }
-
   @override
   Widget build(BuildContext context) {
     final aktif = AuthServisi().aktifKullanici;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) async {
-        if (!didPop && !_icGeri()) await _onWillPop();
+        // Önce arama/kategori kapanır; yoksa ana menüye (BackButton ile aynı).
+        // ÖNCEDEN burada "Uygulamadan çık" onayı → exit(0) vardı: geri
+        // tuşuyla yanlışlıkla uygulama kapanabiliyordu.
+        if (!didPop && !_icGeri() && mounted) context.go('/');
       },
       child: Scaffold(
         appBar: TsAppBar(

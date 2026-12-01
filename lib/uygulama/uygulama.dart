@@ -91,11 +91,13 @@ class MarketBackButtonDispatcher extends RootBackButtonDispatcher {
 
   @override
   Future<bool> didPopRoute() async {
-    final rootNav = rootNavigatorKey.currentState;
-    if (rootNav != null && rootNav.canPop()) {
-      rootNav.pop();
-      return true;
-    }
+    // go_router'ın kendi geri akışı: en içteki navigator'dan başlayarak
+    // maybePop() çağırır → sayfanın PopScope'u (ör. Ayarlar'da "kategoriden
+    // listeye dön") ve push edilmiş sayfalar DOĞRU sırayla işlenir.
+    // ÖNCEDEN: yalnız kök navigator'ın pop()'u deneniyor, yoksa doğrudan
+    // router.go('/') yapılıyordu → Ayarlar içinde geri tuşu bir önceki
+    // adıma değil ana menüye atıyordu (telefon, 2026-12-01).
+    if (await router.routerDelegate.popRoute()) return true;
 
     final rota = _mevcutRota();
     if (rota != '/') {

@@ -6,6 +6,7 @@
 // erişimi kapsar — davranış BİREBİR korunmuştur, sadece sorumluluk UI
 // katmanından buraya taşınmıştır.
 import 'package:sqflite/sqflite.dart';
+import '../cekirdek/utils/metin_arama.dart';
 import '../servisler/bulut/bulut_manager.dart';
 import '../veri/database/veritabani.dart';
 
@@ -16,15 +17,31 @@ class MarkaDeposu {
   /// 'markalar' tablosundan (ürün sayısıyla birlikte) listeler; tablo
   /// henüz yoksa/hata olursa 'urunler.marka' sütunundan distinct alarak
   /// geriye dönük uyumlu bir liste üretir.
+  /// İki marka yazımının (büyük/küçük harf, Türkçe harfler, boşluk) aynı olup
+  /// olmadığını belirleyen anahtar.
+  static String markaAnahtari(String ad) => aramaNormalize(ad.trim());
+
   Future<List<Map<String, dynamic>>> listele() async {
     final db = await _d;
     try {
-      return await db.rawQuery(
-        'SELECT m.id, m.ad, m.aktif, COUNT(u.id) as urun_sayisi '
-        'FROM markalar m LEFT JOIN urunler u ON u.marka = m.ad AND u.is_deleted = 0 '
-        'WHERE m.aktif = 1 '
-        'GROUP BY m.id ORDER BY m.ad ASC',
+      // Ürün sayısı Dart'ta, Türkçe-duyarlı eşleşmeyle sayılır: SQL '=' / LOWER()
+      // yalnız ASCII katlar → ürünlerde 'ülker', marka tablosunda 'ÜLKER' ise
+      // 0 ürün görünüyor ve silme uyarısı çıkmıyordu (telefon, 2026-12-01).
+      final markalar = await db.query('markalar',
+          columns: ['id', 'ad', 'aktif'], where: 'aktif = 1', orderBy: 'ad ASC');
+      final sayilar = await db.rawQuery(
+        "SELECT marka, COUNT(*) AS n FROM urunler "
+        "WHERE marka IS NOT NULL AND marka != '' AND is_deleted = 0 GROUP BY marka",
       );
+      final toplam = <String, int>{};
+      for (final r in sayilar) {
+        final k = markaAnahtari(r['marka'] as String);
+        toplam[k] = (toplam[k] ?? 0) + ((r['n'] as num?)?.toInt() ?? 0);
+      }
+      return [
+        for (final m in markalar)
+          {...m, 'urun_sayisi': toplam[markaAnahtari(m['ad'] as String? ?? '')] ?? 0},
+      ];
     } catch (_) {
       return await db.rawQuery(
         "SELECT marka as ad, COUNT(*) as urun_sayisi FROM urunler "
@@ -57,10 +74,23 @@ class MarkaDeposu {
         where: 'id = ?', whereArgs: [id]);
     // Etkilenen ürünler: marka adı + last_updated (aksi halde diğer cihazlar
     // ürünlerde ESKİ marka adını görmeye devam ederdi) ve buluta bildirilir.
-    final etkilenenler = await db.query('urunler',
-        columns: ['id'], where: 'marka = ? AND is_deleted = 0', whereArgs: [eskiAd]);
-    await db.update('urunler', {'marka': yeniAd, 'last_updated': now},
-        where: 'marka = ? AND is_deleted = 0', whereArgs: [eskiAd]);
+    // Eşleşme Türkçe-duyarlı (bkz. listele): 'ülker' yazımlı ürünler de
+    // 'ÜLKER' markasıyla birlikte yeniden adlandırılır.
+    final adaylar = await db.query('urunler',
+        columns: ['id', 'marka'], where: "marka IS NOT NULL AND marka != '' AND is_deleted = 0");
+    final eskiAnahtar = markaAnahtari(eskiAd);
+    final etkilenenler = [
+      for (final u in adaylar)
+        if (markaAnahtari(u['marka'] as String) == eskiAnahtar) u,
+    ];
+    if (etkilenenler.isNotEmpty) {
+      await db.transaction((txn) async {
+        for (final e in etkilenenler) {
+          await txn.update('urunler', {'marka': yeniAd, 'last_updated': now},
+              where: 'id = ?', whereArgs: [e['id']]);
+        }
+      });
+    }
     await BulutManager().satiriBildir(db, 'markalar', id);
     for (final e in etkilenenler) {
       await BulutManager().satiriBildir(db, 'urunler', e['id']);

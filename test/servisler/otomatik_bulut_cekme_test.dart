@@ -45,4 +45,9 @@ void main() {
     expect(await OtomatikBulutCekme().simdiCek(), isNull);
     expect(OtomatikBulutCekme().sonKontrol.value, isNull);
   });
+
+  test('ardışık çekme hatası günlüğe seyrek yazılır (1., 3., 10., sonra her 20.)', () {
+    final yazilan = [for (var n = 1; n <= 60; n++) if (ardisikHataLoglansinMi(n)) n];
+    expect(yazilan, [1, 3, 10, 20, 40, 60]);
+  });
 }

@@ -45,6 +45,18 @@ class ParaUtils {
 
   static String formatlaK(double tutar) => _fmtK.format(tutar == 0 ? 0 : tutar);
 
+  /// Miktarı Türkçe okunur yazar: tam sayıysa ondalıksız ("2"), değilse en çok
+  /// [ondalik] basamakla ve virgülle, sondaki sıfırlar atılarak ("1,6").
+  /// Belgelerde "1.600" (bin altı yüz gibi okunur) yerine "1,6" yazılır.
+  static String miktarFormatla(double m, {int ondalik = 3}) {
+    var t = m.toStringAsFixed(ondalik);
+    if (t.contains('.')) {
+      t = t.replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '');
+    }
+    if (t == '-0') t = '0';
+    return t.replaceAll('.', ',');
+  }
+
   /// Para tutarını KURUŞA yuvarlar (ticari yuvarlama: 0,5 kuruş yukarı,
   /// negatifte sıfırdan uzağa). 1.005 gibi ikilik tabanda tam gösterilemeyen
   /// değerler için küçük bir eşik eklenir. Fiş/cari/kasa/banka'ya yazılan

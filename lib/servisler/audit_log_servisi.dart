@@ -16,6 +16,7 @@ import 'auth_servisi.dart';
 import 'aktif_sube_servisi.dart';
 import 'supabase_sync_servisi.dart';
 import 'bulut/bulut_manager.dart';
+import 'bulut/supabase_saglayici.dart';
 import 'log_servisi.dart';
 
 class AuditLogServisi {
@@ -234,4 +235,83 @@ class AuditLogServisi {
       return [];
     }
   }
+
+  /// Bu süreden yeni kayıtlar silinemez (denetim izi en az 90 gün saklanır).
+  static const int enAzSaklamaGunu = 90;
+
+  /// [gunSayisi] günden eski işlem geçmişi kayıtlarını siler (yerel + bulut).
+  ///
+  /// CLAUDE.md §3.3 "hard delete yasak" kuralının BİLİNÇLİ ve belgeli
+  /// istisnası: audit_log append-only bir iz tablosudur, yönetici belirli
+  /// bir yaştan eskisini şifre doğrulamasıyla temizleyebilir. Kurallar:
+  ///  * yalnız yönetici; şifre yeniden doğrulanır (yanlışsa olay kaydı düşer),
+  ///  * en az [enAzSaklamaGunu] gün saklanır,
+  ///  * bulut önce silinir; başarısızsa yerel DE silinmez (iki taraf ayrışmaz),
+  ///  * temizliğin kendisi (kim, kaç kayıt) yeni bir audit kaydı olarak kalır.
+  /// [bulutSil] testlerde bulut çağrısını değiştirmek içindir.
+  Future<AuditTemizlemeSonucu> eskiKayitlariTemizle({
+    required int gunSayisi,
+    required String sifre,
+    Future<int> Function(DateTime kesim)? bulutSil,
+  }) async {
+    final auth = AuthServisi();
+    if (!auth.isAdmin) {
+      throw Exception('Bu işlem için yönetici yetkisi gerekir.');
+    }
+    if (gunSayisi < enAzSaklamaGunu) {
+      throw Exception('İşlem geçmişi en az $enAzSaklamaGunu gün saklanmalıdır.');
+    }
+    if (!await auth.sifreDogrula(sifre)) {
+      await olayKaydet(
+          tabloAdi: 'audit_log',
+          islemTuru: 'Başarısız Temizleme',
+          ozet: 'İşlem geçmişi temizliği için şifre yanlış girildi');
+      throw Exception('Şifre yanlış.');
+    }
+
+    final kesim = DateTime.now().subtract(Duration(days: gunSayisi));
+    final db = await Veritabani().db;
+    final kesimMetni = kesim.toIso8601String();
+
+    var bulutSilinen = 0;
+    var bulutDenendi = false;
+    final silici = bulutSil ??
+        (BulutManager().mevcutSaglayici is SupabaseSaglayici
+            ? (BulutManager().mevcutSaglayici as SupabaseSaglayici).auditLogEskiKayitlariSil
+            : null);
+    if (silici != null) {
+      bulutDenendi = true;
+      try {
+        bulutSilinen = await silici(kesim);
+      } catch (e, st) {
+        LogServisi().hata('Audit log bulut temizliği', hata: e, yigin: st);
+        throw Exception('Bulut temizlenemedi (internet/bağlantı?). '
+            'Yerel kayıtlara dokunulmadı, tekrar deneyin.');
+      }
+    }
+
+    final yerelSilinen =
+        await db.delete('audit_log', where: 'tarih < ?', whereArgs: [kesimMetni]);
+
+    await olayKaydet(
+        tabloAdi: 'audit_log',
+        islemTuru: 'Temizleme',
+        ozet: '$gunSayisi günden eski $yerelSilinen kayıt silindi'
+            '${bulutDenendi ? ' (bulut: $bulutSilinen)' : ''}');
+    return AuditTemizlemeSonucu(
+        yerelSilinen: yerelSilinen,
+        bulutSilinen: bulutSilinen,
+        bulutDenendi: bulutDenendi);
+  }
+}
+
+class AuditTemizlemeSonucu {
+  final int yerelSilinen;
+  final int bulutSilinen;
+  final bool bulutDenendi;
+  const AuditTemizlemeSonucu({
+    required this.yerelSilinen,
+    required this.bulutSilinen,
+    required this.bulutDenendi,
+  });
 }
